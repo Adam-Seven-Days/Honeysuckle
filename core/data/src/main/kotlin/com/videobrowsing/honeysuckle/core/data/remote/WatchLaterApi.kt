@@ -78,6 +78,9 @@ class WatchLaterApi(
         // 缺 bvid 的行(平台留下的失效稿件壳)点开也是死路,不拿它充数
         val bvid = row.stringOr("bvid").ifBlank { row.stringOr("bid") }
         if (bvid.isBlank()) return@mapNotNull null
+        // 计数挂在 stat 下;个别回包放在 cnt_info(play/danmaku),两处都认
+        val stat = row.objOr("stat")
+        val cntInfo = row.objOr("cnt_info")
         WatchLaterItem(
             bvid = bvid,
             aid = row.longOr("aid").takeIf { it > 0L } ?: row.longOr("id"),
@@ -88,6 +91,8 @@ class WatchLaterApi(
             upName = row.objOr("upper")?.stringOr("name").orEmpty()
                 .ifBlank { row.objOr("owner")?.stringOr("name").orEmpty() }
                 .ifBlank { row.stringOr("name") },
+            viewCount = stat?.longOr("view")?.takeIf { it > 0L } ?: cntInfo?.longOr("play") ?: 0L,
+            danmakuCount = stat?.longOr("danmaku")?.takeIf { it > 0L } ?: cntInfo?.longOr("danmaku") ?: 0L,
             addedAtEpochSec = row.longOr("added_at").takeIf { it > 0L }
                 ?: row.longOr("add_at").takeIf { it > 0L }
                 ?: row.longOr("add_date"),

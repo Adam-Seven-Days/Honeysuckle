@@ -13,6 +13,10 @@ data class FavoriteItem(
     val coverUrl: String = "",
     val durationSec: Int = 0,
     val upName: String = "",
+    /** 播放量;0 = 平台没给 */
+    val viewCount: Long = 0,
+    /** 弹幕数;0 = 平台没给 */
+    val danmakuCount: Long = 0,
     val folderId: Long,
     val folderTitle: String = "",
     val addedAtEpochSec: Long = 0,

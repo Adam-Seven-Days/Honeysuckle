@@ -86,6 +86,20 @@ private fun StartOptionsCard(app: AppPreferences, onAction: (SettingsAction) -> 
                 )
             },
         )
+        HsySettingRow(
+            title = "优先使用非 PCDN 节点",
+            supporting = if (app.preferNonPcdnEnabled) {
+                "有常规 CDN 节点时先用常规节点，只有 PCDN 地址时才用 PCDN"
+            } else {
+                "按平台给的顺序尝试，不避开 PCDN 节点"
+            },
+            trailing = {
+                Switch(
+                    checked = app.preferNonPcdnEnabled,
+                    onCheckedChange = { onAction(SettingsAction.PreferNonPcdnEnabled(it)) },
+                )
+            },
+        )
     }
     WatchingOptionsCard(app, onAction)
 }
@@ -260,67 +274,6 @@ private fun PipOptionsCard(app: AppPreferences, onAction: (SettingsAction) -> Un
                 )
             },
         )
-    }
-}
-
-/** 手势四档:亮度音量、左右对调、横向拖动进度、长按加速(加它的那一档倍速) */
-@Composable
-private fun GestureOptionsCard(app: AppPreferences, onAction: (SettingsAction) -> Unit) {
-    HsySectionCard(title = "手势") {
-        HsySettingRow(
-            title = "亮度与音量手势",
-            supporting = "左半屏滑动调亮度,右半屏调音量",
-            trailing = {
-                Switch(
-                    checked = app.playerGesturesEnabled,
-                    onCheckedChange = { onAction(SettingsAction.PlayerGesturesEnabled(it)) },
-                )
-            },
-        )
-        // 对调只管左右两侧的竖向手势;总开关关掉时这一条没有作用,就不摆
-        if (app.playerGesturesEnabled) {
-            HsySettingRow(
-                title = "左右对调",
-                supporting = "交换亮度与音量的滑动区域",
-                trailing = {
-                    Switch(
-                        checked = app.gestureSideSwapped,
-                        onCheckedChange = { onAction(SettingsAction.GestureSideSwapped(it)) },
-                    )
-                },
-            )
-        }
-        HsySettingRow(
-            title = "横向拖动调节进度",
-            supporting = "在画面上左右拖动调整进度,松手后跳转",
-            trailing = {
-                Switch(
-                    checked = app.seekGestureEnabled,
-                    onCheckedChange = { onAction(SettingsAction.SeekGestureEnabled(it)) },
-                )
-            },
-        )
-        // 长按加速这一档是"开不开 + 开到哪档"两维:关掉开关后那一档没人读,就不摆出来
-        HsySettingRow(
-            title = "长按画面加速",
-            supporting = if (app.longPressBoostEnabled) "按住画面时临时加速,松手恢复" else "按住画面不加速",
-            trailing = {
-                Switch(
-                    checked = app.longPressBoostEnabled,
-                    onCheckedChange = { onAction(SettingsAction.LongPressBoostEnabled(it)) },
-                )
-            },
-        )
-        if (app.longPressBoostEnabled) {
-            TierRow(
-                label = "长按时的倍速",
-                options = AppPreferences.LONG_PRESS_BOOST_SPEED_OPTIONS,
-                selected = app.longPressBoostSpeed,
-                name = { speedLabel(it) },
-                supporting = "当前倍速不低于该值时,长按不再加速",
-                onSelect = { onAction(SettingsAction.LongPressBoostSpeed(it)) },
-            )
-        }
     }
 }
 

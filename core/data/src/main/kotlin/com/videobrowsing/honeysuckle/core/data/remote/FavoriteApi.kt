@@ -164,6 +164,9 @@ class FavoriteApi(
 
     private fun itemOf(media: JsonObject, folderId: Long, folderTitle: String): FavoriteItem? {
         val bvid = media.stringOr("bvid").takeIf { it.isNotBlank() } ?: return null
+        // 收藏夹资源列表的计数在 cnt_info(play/danmaku);兼容 stat(view/danmaku) 写法
+        val cntInfo = media.objOr("cnt_info")
+        val stat = media.objOr("stat")
         return FavoriteItem(
             bvid = bvid,
             aid = media.longOr("id"),
@@ -171,6 +174,8 @@ class FavoriteApi(
             coverUrl = httpsCover(media.stringOr("cover")),
             durationSec = media.intOr("duration"),
             upName = media.objOr("upper")?.stringOr("name").orEmpty(),
+            viewCount = cntInfo?.longOr("play")?.takeIf { it > 0L } ?: stat?.longOr("view") ?: 0L,
+            danmakuCount = cntInfo?.longOr("danmaku")?.takeIf { it > 0L } ?: stat?.longOr("danmaku") ?: 0L,
             folderId = folderId,
             folderTitle = folderTitle,
             accessType = media.accessFlagsOf().accessType,

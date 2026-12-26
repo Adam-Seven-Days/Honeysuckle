@@ -162,14 +162,20 @@ internal data class VideoViewDto(
         }
 
         private fun seasonDtoOf(node: JsonObject): SeasonDto? {
-            val episodes = node.arrOr("episodes").orEmpty().mapNotNull { element ->
-                (element as? JsonObject)?.let { episodeDtoOrNull(it) }
+            // 平台把选集放在 sections[].episodes[]，顶层 episodes 常是空数组；
+            // 两处都收（sections 优先），并按 bvid+cid 去重，避免同一集重复出现。
+            val sectionEpisodes = node.arrOr("sections").orEmpty().flatMap { section ->
+                (section as? JsonObject)?.arrOr("episodes").orEmpty()
             }
+            val rawEpisodes = sectionEpisodes + node.arrOr("episodes").orEmpty()
+            val episodes = rawEpisodes.mapNotNull { element ->
+                (element as? JsonObject)?.let { episodeDtoOrNull(it) }
+            }.distinctBy { it.bvid to it.cid }
             if (episodes.isEmpty()) return null
             return SeasonDto(
                 id = node.longOr("id"),
                 title = node.stringOr("title"),
-                coverUrl = httpsCover(node.stringOr("cover")),
+                coverUrl = httpsCover(node.stringOr("cover").ifBlank { episodes.first().coverUrl }),
                 description = node.stringOr("intro"),
                 totalCount = node.intOr("ep_count").takeIf { it > 0 } ?: episodes.size,
                 episodes = episodes,
@@ -177,14 +183,26 @@ internal data class VideoViewDto(
         }
 
         private fun episodeDtoOrNull(node: JsonObject): EpisodeDto? {
-            val bvid = node.stringOr("bvid").takeIf { it.isNotBlank() } ?: return null
+            // 选集项里的字段可能只出现在 arc（视频概要）或 page（分 P）里，逐级回退读取
+            val arc = node.objOr("arc")
+            val page = node.objOr("page")
+            val bvid = node.stringOr("bvid").ifBlank { arc?.stringOr("bvid").orEmpty() }
+                .takeIf { it.isNotBlank() } ?: return null
+            val cid = node.longOr("cid").takeIf { it > 0L }
+                ?: page?.longOr("cid")?.takeIf { it > 0L }
+                ?: arc?.longOr("cid")
+                ?: 0L
+            val aid = node.longOr("aid").takeIf { it > 0L } ?: arc?.longOr("aid") ?: 0L
+            val title = node.stringOr("title").ifBlank { arc?.stringOr("title").orEmpty() }
+            val cover = node.stringOr("cover").ifBlank { arc?.stringOr("pic").orEmpty() }
+            val duration = node.intOr("duration").takeIf { it > 0 } ?: arc?.intOr("duration") ?: 0
             return EpisodeDto(
                 bvid = bvid,
-                cid = node.longOr("cid"),
-                aid = node.longOr("aid"),
-                title = node.stringOr("title"),
-                coverUrl = httpsCover(node.stringOr("cover")),
-                durationSec = node.intOr("duration"),
+                cid = cid,
+                aid = aid,
+                title = title,
+                coverUrl = httpsCover(cover),
+                durationSec = duration,
             )
         }
     }

@@ -30,6 +30,7 @@ import com.videobrowsing.honeysuckle.core.model.PlaybackTrackSelector
 import com.videobrowsing.honeysuckle.core.model.VideoCodec
 import com.videobrowsing.honeysuckle.core.network.headers.HsyChannel
 import com.videobrowsing.honeysuckle.core.network.headers.HsyHeaderFactory
+import com.videobrowsing.honeysuckle.core.network.url.preferNonPcdnUrls
 
 /** 建连/读超时与 `:core:network` 的 WEB 通道同口径:一段分片拉不完就该报错,不该吊着播放页 */
 private const val CONNECT_TIMEOUT_MS = 10_000
@@ -90,6 +91,8 @@ class HsyPlayerHost(
     referer: String = HsyChannel.WEB.refererBase,
     /** 设置里那一格"备用 CDN";由引擎随盘上的值更新,不在这里自己读盘 */
     var backupCdnEnabled: Boolean = true,
+    /** 设置里"优先使用非 PCDN 节点";开时同轨所有地址里非 PCDN 排前面,只影响顺序不丢地址 */
+    var preferNonPcdnEnabled: Boolean = true,
 ) : PlayerHost,
     DanmakuClock {
 
@@ -124,8 +127,8 @@ class HsyPlayerHost(
         player.addListener(
             object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    tryBackupCdn(error)
-                    tryFallbackVideo(error)
+                    // 先在同一轨的主/备地址间换;换完仍失败,再由 tryFallbackVideo 试其他候选轨
+                    if (!tryBackupCdn(error)) tryFallbackVideo(error)
                 }
             },
         )
@@ -186,20 +189,36 @@ class HsyPlayerHost(
         fallbackVideos: List<MediaTrack> = emptyList(),
     ): MediaTrackSelection? {
         if (selection == null) return null
+        val video = preferredNodeTrack(selection.video)
+        val audio = preferredNodeTrack(selection.audio)
         // 表只服务当前这一条媒体:换源前清掉上一次的占位名
         urlRegistry.clear()
         seatRequest = SeatRequest(
-            video = selection.video,
-            audio = selection.audio,
+            video = video,
+            audio = audio,
             startAtMs = startAtMs,
             autoStart = autoStart,
             metadata = metadata,
-            fallbackVideos = fallbackVideos.filter { it.url != selection.video.url },
+            fallbackVideos = fallbackVideos
+                .filter { it.url != selection.video.url }
+                .map(::preferredNodeTrack),
         )
         resetFailover()
-        seat(selection.video, selection.audio, startAtMs, autoStart, metadata)
-        this.selection = selection
-        return selection
+        seat(video, audio, startAtMs, autoStart, metadata)
+        val seated = MediaTrackSelection(video, audio)
+        this.selection = seated
+        return seated
+    }
+
+    /**
+     * 按"优先使用非 PCDN 节点"给同一条轨的地址排序:非 PCDN 地址在前,同类保持平台原顺序。
+     * 关掉开关时原样返回;无论开关如何,所有地址都保留,主地址失败后仍可逐条换。
+     */
+    private fun preferredNodeTrack(track: MediaTrack): MediaTrack {
+        if (!preferNonPcdnEnabled) return track
+        val ordered = preferNonPcdnUrls(listOf(track.url) + track.backupUrls)
+        val preferred = ordered.firstOrNull() ?: return track
+        return track.copy(url = preferred, backupUrls = ordered.drop(1))
     }
 
     /** 用一对轨装源并准备;公开的 `play` 与备用 CDN 重试共用这一条路径 */
@@ -221,14 +240,14 @@ class HsyPlayerHost(
         player.playWhenReady = autoStart
     }
 
-    private fun tryBackupCdn(error: PlaybackException) {
-        val request = seatRequest ?: return
-        if (!backupCdnEnabled || !error.mayBeCdnFailure()) return
+    private fun tryBackupCdn(error: PlaybackException): Boolean {
+        val request = seatRequest ?: return false
+        if (!backupCdnEnabled || !error.mayBeCdnFailure()) return false
         val videoUrls = request.video.playableUrls()
         val audioUrls = request.audio.playableUrls()
         val nextVideo = (videoFailoverAttempt + 1).takeIf { it < videoUrls.size }
         val nextAudio = (audioFailoverAttempt + 1).takeIf { it < audioUrls.size }
-        if (nextVideo == null && nextAudio == null) return
+        if (nextVideo == null && nextAudio == null) return false
         nextVideo?.let { videoFailoverAttempt = it }
         nextAudio?.let { audioFailoverAttempt = it }
         val video = request.video.copy(url = videoUrls.getOrElse(videoFailoverAttempt) { request.video.url })
@@ -243,31 +262,39 @@ class HsyPlayerHost(
             metadata = request.metadata,
         )
         selection = MediaTrackSelection(video, audio)
+        return true
     }
 
     private fun tryFallbackVideo(error: PlaybackException) {
-        if (!error.mayBeCodecFailure()) return
-        val request = seatRequest ?: return
-        val nextVideo = request.fallbackVideos.firstOrNull() ?: return
+        // CDN 故障同样允许退到下一候选轨(例如当前轨所有地址都 503),但受「备用 CDN」开关约束
+        val cdnFailure = error.mayBeCdnFailure() && backupCdnEnabled
+        val eligible = error.mayBeCodecFailure() || cdnFailure
+        val request = seatRequest?.takeIf { eligible }
+        val candidate = request?.fallbackVideos?.firstOrNull()
+        if (request == null || candidate == null) return
+        val nextVideo = preferredNodeTrack(candidate)
         val startAtMs = player.currentPosition.takeIf { it > 0L } ?: request.startAtMs
         val autoStart = request.autoStart || player.playWhenReady
+        // 音频沿用当前正在播的那一条(可能已切到备用节点),不因换视频轨退回已失败的主地址
+        val audio = selection?.audio ?: request.audio
         seatRequest = SeatRequest(
             video = nextVideo,
-            audio = request.audio,
+            audio = audio,
             startAtMs = startAtMs,
             autoStart = autoStart,
             metadata = request.metadata,
-            fallbackVideos = request.fallbackVideos.drop(1),
+            fallbackVideos = request.fallbackVideos.drop(1).map(::preferredNodeTrack),
         )
-        resetFailover()
+        videoFailoverAttempt = 0
         urlRegistry.clear()
+        val reason = if (cdnFailure) "CDN 地址均失败" else "解码失败"
         Log.w(
             PLAYER_LOG_TAG,
-            "解码失败(${error.errorCodeName})," +
+            "$reason(${error.errorCodeName})," +
                 "改用${VideoCodec.fromCodecid(nextVideo.codecid)?.storageId ?: "备用"}轨",
         )
-        seat(nextVideo, request.audio, startAtMs, autoStart, request.metadata)
-        selection = MediaTrackSelection(nextVideo, request.audio)
+        seat(nextVideo, audio, startAtMs, autoStart, request.metadata)
+        selection = MediaTrackSelection(nextVideo, audio)
     }
 
     private fun PlaybackException.mayBeCdnFailure(): Boolean =

@@ -4,9 +4,12 @@ import com.videobrowsing.honeysuckle.core.common.AppError
 import com.videobrowsing.honeysuckle.core.common.HsyResult
 import com.videobrowsing.honeysuckle.core.common.flatMap
 import com.videobrowsing.honeysuckle.core.data.remote.dto.PlayUrlDto
+import com.videobrowsing.honeysuckle.core.data.remote.dto.PlayUrlInspectionParser
+import com.videobrowsing.honeysuckle.core.model.PlayUrlInspection
 import com.videobrowsing.honeysuckle.core.model.Playback
 import com.videobrowsing.honeysuckle.core.network.client.HsyJsonSource
 import com.videobrowsing.honeysuckle.core.network.wbi.WbiUrlSigner
+import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -42,7 +45,22 @@ class PlayUrlApi(
      * 失败一律是 [AppError],不抛异常:key 拉不到 ⇒ 不签名也就不发请求;
      * 风控返回 HTML / `dash.video` 空 ⇒ 归一化为 Decode,由 UI 呈现"取流失败"而不是白屏。
      */
-    suspend fun fetch(bvid: String, cid: Long): HsyResult<Playback> {
+    suspend fun fetch(bvid: String, cid: Long): HsyResult<Playback> = fetchData(bvid, cid).flatMap { data ->
+        PlayUrlDto.from(data)
+            ?.let { HsyResult.Success(it.toDomain()) }
+            ?: HsyResult.Failure(AppError.Decode("playurl.data 缺少可用的 dash.video:接口形状疑似变更"))
+    }
+
+    /**
+     * 诊断用取流:保留原始轨道与被本机校验拦下的轨,供"播放诊断"页指出问题层级。
+     *
+     * 与 [fetch] 共用同一次签名与信封拆解;区别只在拿到 `data` 后不把不合格轨丢掉,
+     * 也不把空 `dash.video` 直接当成 Decode 失败。
+     */
+    suspend fun inspect(bvid: String, cid: Long): HsyResult<PlayUrlInspection> =
+        fetchData(bvid, cid).flatMap { data -> HsyResult.Success(PlayUrlInspectionParser.inspect(data)) }
+
+    private suspend fun fetchData(bvid: String, cid: Long): HsyResult<JsonObject> {
         val unsigned = try {
             urlFor(bvid, cid)
         } catch (e: IllegalArgumentException) {
@@ -52,11 +70,6 @@ class PlayUrlApi(
         return urlSigner.sign(unsigned)
             .flatMap { signed -> jsonSource.getJson(signed) }
             .flatMap { HsyEnvelope.dataOf(it) }
-            .flatMap { data ->
-                PlayUrlDto.from(data)
-                    ?.let { HsyResult.Success(it.toDomain()) }
-                    ?: HsyResult.Failure(AppError.Decode("playurl.data 缺少可用的 dash.video:接口形状疑似变更"))
-            }
     }
 
     companion object {

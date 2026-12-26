@@ -81,6 +81,10 @@ internal data class PlayUrlDto(
             )
         }
 
+        /** 诊断侧在视频轨全被拦下时,仍要按同一套地址校验还原"能留下的音频轨" */
+        internal fun acceptedTracksOf(data: JsonObject, field: String): List<TrackDto> =
+            (data.objOr("dash") ?: return emptyList()).tracksOf(field)
+
         private fun dashDurationMsOf(dash: JsonObject, data: JsonObject): Long {
             // 平台偶尔把秒数写成 `123` 或 `123.0`;两种都接住,读不懂才回退 timelength
             val dashSec = (dash["duration"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0

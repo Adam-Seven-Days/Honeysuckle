@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.videobrowsing.honeysuckle.core.designsystem.theme.Hsy
 import com.videobrowsing.honeysuckle.core.designsystem.ui.Text
 import com.videobrowsing.honeysuckle.core.player.HsyPlayerHost
+import com.videobrowsing.honeysuckle.core.player.SeekSensitivity
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -73,24 +74,7 @@ internal fun GestureLayer(
             }
             .then(
                 if (options.seekEnabled) {
-                    Modifier.pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                ui.dragging = ui.durationMs > 0L
-                                ui.dragPositionMs = host.positionMs.coerceIn(0L, ui.durationMs)
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                val total = ui.durationMs
-                                if (total > 0L && size.width > 0) {
-                                    val deltaMs = (dragAmount / size.width * total).toLong()
-                                    ui.dragPositionMs = (ui.dragPositionMs + deltaMs).coerceIn(0L, total)
-                                }
-                            },
-                            onDragEnd = { commitSeek(host, ui) },
-                            onDragCancel = { ui.dragging = false },
-                        )
-                    }
+                    Modifier.horizontalSeek(host, ui, options.seekSensitivity)
                 } else {
                     Modifier
                 },
@@ -106,6 +90,35 @@ internal fun GestureLayer(
         BoostBadge(ui.boostSpeed)
     }
 }
+
+/** 横向拖动改进度的草稿,松手由 [commitSeek] 落成一次 seek */
+private fun Modifier.horizontalSeek(host: HsyPlayerHost, ui: PlayerUi, sensitivity: SeekSensitivity): Modifier =
+    pointerInput(sensitivity) {
+        var startPositionMs = 0L
+        var dragTotalPx = 0f
+        detectHorizontalDragGestures(
+            onDragStart = {
+                startPositionMs = host.positionMs.coerceIn(0L, ui.durationMs)
+                dragTotalPx = 0f
+                ui.dragging = ui.durationMs > 0L
+                ui.dragPositionMs = startPositionMs
+            },
+            onHorizontalDrag = { change, dragAmount ->
+                change.consume()
+                if (!ui.dragging) return@detectHorizontalDragGestures
+                dragTotalPx += dragAmount
+                ui.dragPositionMs = PlayerGesture.seekPosition(
+                    startMs = startPositionMs,
+                    dragDx = dragTotalPx,
+                    widthPx = size.width,
+                    durationMs = ui.durationMs,
+                    sensitivity = sensitivity,
+                )
+            },
+            onDragEnd = { commitSeek(host, ui) },
+            onDragCancel = { ui.dragging = false },
+        )
+    }
 
 /**
  * 竖向手势那一层要碰的四件东西 + 松手时把亮度交给谁。

@@ -73,6 +73,29 @@ class VideoViewDtoTest {
     }
 
     @Test
+    fun ugcSeasonReadsSectionsEpisodesWithArcAndPageFallbacks() {
+        val dto = VideoViewDto.from(Json.parseToJsonElement(SECTIONED_SEASON_JSON).jsonObject)
+
+        val season = assertNotNull(dto?.toDomain()?.season)
+        assertEquals(456L, season.id)
+        assertEquals("分节合集", season.title)
+        assertEquals("https://example.com/arc1.jpg", season.coverUrl)
+        assertEquals(3, season.totalCount)
+        assertEquals(listOf("BV1xx411c7mD", "BV1xx411c7mE", "BV1xx411c7mF"), season.episodes.map { it.bvid })
+        val first = season.episodes[0]
+        assertEquals(1001L, first.cid)
+        assertEquals(2001L, first.aid)
+        assertEquals("第一集", first.title)
+        assertEquals("https://example.com/arc1.jpg", first.coverUrl)
+        assertEquals(90, first.durationSec)
+        val third = season.episodes[2]
+        assertEquals(1003L, third.cid)
+        assertEquals(2003L, third.aid)
+        assertEquals("花絮一", third.title)
+        assertEquals(30, third.durationSec)
+    }
+
+    @Test
     fun episodeWithoutBvidIsSkipped() {
         val dto = VideoViewDto.from(
             Json.parseToJsonElement(
@@ -97,3 +120,60 @@ class VideoViewDtoTest {
         assertEquals(1, season.totalCount)
     }
 }
+
+private val SECTIONED_SEASON_JSON = """
+    {
+      "bvid": "BV1xx411c7mD",
+      "ugc_season": {
+        "id": 456,
+        "title": "分节合集",
+        "cover": "",
+        "intro": "合集简介",
+        "ep_count": 3,
+        "episodes": [
+          {"bvid": "BV1xx411c7mD", "cid": 1001, "title": "顶层重复项"}
+        ],
+        "sections": [
+          {
+            "title": "正片",
+            "episodes": [
+              {
+                "bvid": "BV1xx411c7mD",
+                "arc": {
+                  "aid": 2001,
+                  "cid": 1001,
+                  "bvid": "BV1xx411c7mD",
+                  "title": "第一集",
+                  "pic": "http://example.com/arc1.jpg",
+                  "duration": 90
+                },
+                "page": {"cid": 1001, "part": "第一集"}
+              },
+              {
+                "aid": 2002,
+                "bvid": "BV1xx411c7mE",
+                "title": "第二集",
+                "cover": "http://example.com/ep2.jpg",
+                "duration": 120
+              }
+            ]
+          },
+          {
+            "title": "花絮",
+            "episodes": [
+              {
+                "arc": {
+                  "aid": 2003,
+                  "bvid": "BV1xx411c7mF",
+                  "title": "花絮一",
+                  "pic": "http://example.com/arc3.jpg",
+                  "duration": 30
+                },
+                "page": {"cid": 1003}
+              }
+            ]
+          }
+        ]
+      }
+    }
+""".trimIndent()

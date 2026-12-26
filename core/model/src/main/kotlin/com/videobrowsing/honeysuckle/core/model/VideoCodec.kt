@@ -37,8 +37,13 @@ enum class VideoCodec(
          */
         val PREFERENCE_ORDER: List<VideoCodec> = listOf(AV1, HEVC, AVC)
 
-        /** 没设过或盘上读空时只认 AVC:它是降级面最广的一路,不会一进来就黑屏 */
-        val DEFAULT_SELECTION: Set<VideoCodec> = setOf(AVC)
+        /**
+         * 没设过或盘上读空时默认三档全勾。
+         *
+         * 选轨仍按 [PREFERENCE_ORDER] 从高效到兼容逐路尝试,再由本机解码探测过滤:
+         * 平台只下发 HEVC / AV1 的档位不会因为默认只勾 AVC 被过滤为空,解不了的轨也不会硬选。
+         */
+        val DEFAULT_SELECTION: Set<VideoCodec> = setOf(AVC, HEVC, AV1)
 
         fun fromStorageId(id: String): VideoCodec? = entries.firstOrNull { it.storageId == id }
 
@@ -53,7 +58,7 @@ enum class VideoCodec(
         fun selectionOf(storageIds: Set<String>): Set<VideoCodec> =
             entries.filter { it.storageId in storageIds }.ifEmpty { DEFAULT_SELECTION.toList() }.toSet()
 
-        /** 选中集合 → 从高到低的尝试顺序;取不出来时仍是只试 AVC */
+        /** 选中集合 → 从高到低的尝试顺序;取不出来时退 [DEFAULT_SELECTION] 对应的尝试顺序 */
         fun orderedSelection(storageIds: Set<String>): List<VideoCodec> {
             val selected = selectionOf(storageIds)
             return PREFERENCE_ORDER.filter { it in selected }

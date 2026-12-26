@@ -28,8 +28,8 @@ android {
         applicationId = "com.videobrowsing.honeysuckle"
         // targetSdk 暂留 36:抬到 37 会改变运行时行为口径,属产品决策,不随 compileSdk 被动跟版
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.7.0"
+        versionCode = 18
+        versionName = "1.8.0"
     }
 
     signingConfigs {
@@ -86,6 +86,7 @@ dependencies {
     implementation(project(":feature:space"))
     implementation(project(":feature:dynamic"))
     implementation(project(":feature:message"))
+    implementation(project(":feature:diagnostics"))
     implementation(project(":feature:splash"))
 
     // 首屏与"我的/历史"两条链的 Hilt 绑定都住在 :core:data(DataBindingsModule / DispatchersModule /

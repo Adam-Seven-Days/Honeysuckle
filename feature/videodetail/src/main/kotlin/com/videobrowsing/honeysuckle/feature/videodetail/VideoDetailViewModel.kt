@@ -36,6 +36,7 @@ import com.videobrowsing.honeysuckle.core.model.VideoCodec
 import com.videobrowsing.honeysuckle.core.model.VideoDetail
 import com.videobrowsing.honeysuckle.core.model.VideoInteraction
 import com.videobrowsing.honeysuckle.core.model.VideoPart
+import com.videobrowsing.honeysuckle.core.player.SeekSensitivity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -95,7 +96,7 @@ data class VideoDetailUiState(
      * 只在"选这一对轨"时读:用户看着看着改设置,不该把手上这一支重新起播;
      * 下一次换清晰度/换分 P 落座时才按新顺序挑。
      */
-    val videoCodecs: List<VideoCodec> = listOf(VideoCodec.AVC),
+    val videoCodecs: List<VideoCodec> = VideoCodec.PREFERENCE_ORDER,
     /** 备用 CDN 开关:交给播放宿主在错误回调里决定要不要换地址重试 */
     val backupCdnEnabled: Boolean = AppPreferences.DEFAULT_BACKUP_CDN_ENABLED,
     val speed: Float = AppPreferences.DEFAULT_PLAYBACK_SPEED,
@@ -135,6 +136,10 @@ data class VideoDetailUiState(
     /** 盘上的播放选项:手势与小窗在设置里可调,播放页照同一份读数走 */
     val playerGesturesEnabled: Boolean = AppPreferences.DEFAULT_PLAYER_GESTURES_ENABLED,
     val seekGestureEnabled: Boolean = AppPreferences.DEFAULT_SEEK_GESTURE_ENABLED,
+    /** 横滑调节进度的灵敏度档位;旧实现按总时长线性换算,长视频轻扫就会跳走数分钟 */
+    val seekSensitivity: SeekSensitivity = SeekSensitivity.DEFAULT,
+    /** 拖动画面 / 进度条时是否显示时间与预览小窗 */
+    val seekPreviewEnabled: Boolean = AppPreferences.DEFAULT_SEEK_PREVIEW_ENABLED,
     val gestureSideSwapped: Boolean = AppPreferences.DEFAULT_GESTURE_SIDE_SWAPPED,
     /** 长按画面提速:只在按住的那几秒生效,不改 [speed] 那一份 */
     val longPressBoostEnabled: Boolean = AppPreferences.DEFAULT_LONG_PRESS_BOOST_ENABLED,

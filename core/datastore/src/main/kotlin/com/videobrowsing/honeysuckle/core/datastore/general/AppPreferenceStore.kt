@@ -44,6 +44,11 @@ interface AppPreferenceStore {
 
     suspend fun setSeekGestureEnabled(enabled: Boolean)
 
+    /** 横向拖动进度灵敏度(英文 id,词表在 `:core:player` 的 `SeekSensitivity`) */
+    suspend fun setSeekSensitivityId(id: String)
+
+    suspend fun setSeekPreviewEnabled(enabled: Boolean)
+
     suspend fun setGestureSideSwapped(swapped: Boolean)
 
     suspend fun setLongPressBoostEnabled(enabled: Boolean)
@@ -64,11 +69,14 @@ interface AppPreferenceStore {
 
     suspend fun setDefaultQualityId(id: String)
 
-    /** 视频编码多选:盘上只落英文 id 集合,空集 = 没设过(读侧退 AVC) */
+    /** 视频编码多选:盘上只落英文 id 集合,空集 = 没设过(读侧退默认全选) */
     suspend fun setVideoCodecIds(ids: Set<String>)
 
     /** 备用 CDN:主地址失败时换 `backupUrls` 重试 */
     suspend fun setBackupCdnEnabled(enabled: Boolean)
+
+    /** 优先使用非 PCDN 节点:把同轨的非 PCDN 地址排在 PCDN 前面 */
+    suspend fun setPreferNonPcdnEnabled(enabled: Boolean)
 
     suspend fun setKeepScreenOnEnabled(enabled: Boolean)
 

@@ -5,14 +5,20 @@ import kotlin.test.assertEquals
 
 class VideoCodecTest {
     @Test
-    fun emptySelectionDefaultsToAvc() {
-        assertEquals(setOf(VideoCodec.AVC), VideoCodec.selectionOf(emptySet()))
-        assertEquals(listOf(VideoCodec.AVC), VideoCodec.orderedSelection(emptySet()))
+    fun emptySelectionDefaultsToAllCodecs() {
+        assertEquals(setOf(VideoCodec.AVC, VideoCodec.HEVC, VideoCodec.AV1), VideoCodec.selectionOf(emptySet()))
+        assertEquals(
+            listOf(VideoCodec.AV1, VideoCodec.HEVC, VideoCodec.AVC),
+            VideoCodec.orderedSelection(emptySet()),
+        )
     }
 
     @Test
-    fun unknownIdsDefaultToAvc() {
-        assertEquals(setOf(VideoCodec.AVC), VideoCodec.selectionOf(setOf("unknown")))
+    fun unknownIdsDefaultToAllCodecs() {
+        assertEquals(
+            setOf(VideoCodec.AVC, VideoCodec.HEVC, VideoCodec.AV1),
+            VideoCodec.selectionOf(setOf("unknown")),
+        )
     }
 
     @Test

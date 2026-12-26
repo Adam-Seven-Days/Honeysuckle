@@ -280,7 +280,13 @@ internal fun PlayerStage(inputs: PlayerStageInputs, intents: PlayerIntents, modi
         if (hasVideo && inputs.ui.controlsVisible && !previewEnded) PlayerControls(inputs, intents)
 
         PlayerPreviewNotice(inputs.state, inputs.ui, intents)
-        if (hasVideo) PlayerSeekPreview(inputs.host, inputs.ui)
+        if (hasVideo) {
+            if (inputs.gestureOptions.seekPreviewEnabled) {
+                PlayerSeekPreview(inputs.host, inputs.ui)
+            } else {
+                SeekTimeHud(inputs.ui)
+            }
+        }
     }
 }
 

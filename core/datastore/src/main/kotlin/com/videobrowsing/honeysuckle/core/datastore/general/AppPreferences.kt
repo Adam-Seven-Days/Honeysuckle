@@ -49,6 +49,15 @@ data class AppPreferences(
     val playerGesturesEnabled: Boolean = DEFAULT_PLAYER_GESTURES_ENABLED,
     /** 横向拖动预览并松手跳转;关掉后只能点进度条 */
     val seekGestureEnabled: Boolean = DEFAULT_SEEK_GESTURE_ENABLED,
+    /**
+     * 横滑调节进度的灵敏度档位(`fine` / `standard` / `fast`);`""` = 没设过,读侧退标准。
+     *
+     * 滑满一屏对应的时长跨度由 `:core:player` 的 `SeekSensitivity` 定:长视频不再按总时长线性映射,
+     * 小幅拖动不会一下跳走好几分钟。
+     */
+    val seekSensitivityId: String = DEFAULT_SEEK_SENSITIVITY_ID,
+    /** 拖动画面或进度条时显示时间与预览画面;关掉后只更新进度读数与时间 */
+    val seekPreviewEnabled: Boolean = DEFAULT_SEEK_PREVIEW_ENABLED,
     /** 竖向手势左右对调:左半屏音量、右半屏亮度(习惯不同的人各有一侧) */
     val gestureSideSwapped: Boolean = DEFAULT_GESTURE_SIDE_SWAPPED,
     /**
@@ -89,7 +98,7 @@ data class AppPreferences(
     /**
      * 允许使用的视频编码(英文 id 集合:`avc` / `hevc` / `av1`)。
      *
-     * 空集 = 没设过,读侧退"只用 AVC";用户勾了多项时播放器按 AV1 → HEVC → AVC 的顺序试,
+     * 空集 = 没设过,读侧退默认三档全勾;播放器按 AV1 → HEVC → AVC 的顺序试,
      * 本机或这一条流解不了就向下退 —— 词表与尝试顺序在 `:core:model` 的 `VideoCodec` 那一处。
      */
     val videoCodecIds: Set<String> = DEFAULT_VIDEO_CODEC_IDS,
@@ -99,6 +108,13 @@ data class AppPreferences(
      * 默认开 —— 多一条退路不改变"播哪条流",只是同一条流换一个节点;关掉后主地址失败就直接报错。
      */
     val backupCdnEnabled: Boolean = DEFAULT_BACKUP_CDN_ENABLED,
+    /**
+     * 优先使用非 PCDN 节点:同一条轨里平台同时给了 PCDN 与常规节点时,先把非 PCDN 地址排在前面。
+     *
+     * 默认开 —— PCDN 节点多由家宽/第三方边缘机房提供,不稳定且容易被运营商限速;
+     * 只有该轨全是 PCDN 地址时才照旧用 PCDN。
+     */
+    val preferNonPcdnEnabled: Boolean = DEFAULT_PREFER_NON_PCDN_ENABLED,
     /** 播放时保持屏幕常亮;默认开 —— 看片看到一半屏幕自己睡过去,没人会当成正常行为 */
     val keepScreenOnEnabled: Boolean = DEFAULT_KEEP_SCREEN_ON_ENABLED,
     /** 详情页评论的默认排序(`hot` / `time`);`""` = 没设过,退最热 */
@@ -166,6 +182,8 @@ data class AppPreferences(
         const val DEFAULT_PIP_DANMAKU_VISIBLE = true
         const val DEFAULT_PLAYER_GESTURES_ENABLED = true
         const val DEFAULT_SEEK_GESTURE_ENABLED = true
+        const val DEFAULT_SEEK_SENSITIVITY_ID = TIER_ID_UNSET
+        const val DEFAULT_SEEK_PREVIEW_ENABLED = true
         const val DEFAULT_GESTURE_SIDE_SWAPPED = false
         const val DEFAULT_LONG_PRESS_BOOST_ENABLED = true
         const val DEFAULT_LONG_PRESS_BOOST_SPEED = 2f
@@ -184,13 +202,16 @@ data class AppPreferences(
         const val DEFAULT_PLAYBACK_QUALITY_ID = TIER_ID_UNSET
 
         /**
-         * 编码多选的缺省仍是"没设过"(空集),而不是把 `avc` 这个字面量抄进存储层:
-         * 读侧拿空集去问 `:core:model` 的词表,退到哪一档由那边决定。
+         * 编码多选的缺省仍是"没设过"(空集),而不是把具体编码名抄进存储层:
+         * 读侧拿空集去问 `:core:model` 的词表,默认勾选哪几档由那边决定。
          */
         val DEFAULT_VIDEO_CODEC_IDS: Set<String> = emptySet()
 
         /** 备用 CDN 默认开:主地址失败时换一条退路,不改变用户选的清晰度与编码 */
         const val DEFAULT_BACKUP_CDN_ENABLED = true
+
+        /** 优先非 PCDN 默认开:常规节点通常比 PCDN 稳定,没有常规节点时仍用 PCDN */
+        const val DEFAULT_PREFER_NON_PCDN_ENABLED = true
         const val DEFAULT_COMMENT_SORT_ID = TIER_ID_UNSET
         const val DEFAULT_FULLSCREEN_ORIENTATION_ID = TIER_ID_UNSET
         const val DEFAULT_DOWNLOAD_QUALITY_ID = TIER_ID_UNSET

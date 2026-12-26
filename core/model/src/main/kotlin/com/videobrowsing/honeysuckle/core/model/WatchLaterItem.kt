@@ -17,6 +17,10 @@ data class WatchLaterItem(
     /** 平台记的观看位置(秒);0 = 平台认为还没开始看 */
     val positionSec: Int = 0,
     val upName: String = "",
+    /** 播放量;0 = 平台没给 */
+    val viewCount: Long = 0,
+    /** 弹幕数;0 = 平台没给 */
+    val danmakuCount: Long = 0,
     /** 平台记的加入时间;0 = 这一族端点没给(屏上不显示"什么时候加的") */
     val addedAtEpochSec: Long = 0,
 )

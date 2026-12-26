@@ -89,6 +89,9 @@ class PlaybackEngine @Inject constructor(
     /** 设置里那一格"备用 CDN";第一次建宿主时交给它,之后随盘上的值直接改宿主 */
     private var backupCdnEnabled = AppPreferences.DEFAULT_BACKUP_CDN_ENABLED
 
+    /** 设置里"优先使用非 PCDN 节点";同备用 CDN 一样随盘上的值更新宿主 */
+    private var preferNonPcdnEnabled = AppPreferences.DEFAULT_PREFER_NON_PCDN_ENABLED
+
     /**
      * 唯一那只播放器;第一次被要的时候才建(启动应用不等于要建解码器)。
      *
@@ -96,7 +99,11 @@ class PlaybackEngine @Inject constructor(
      * 这里不做"复活已释放对象"的魔法。
      */
     val host: HsyPlayerHost
-        get() = hostOrNull ?: HsyPlayerHost(context, backupCdnEnabled = backupCdnEnabled).also { hostOrNull = it }
+        get() = hostOrNull ?: HsyPlayerHost(
+            context,
+            backupCdnEnabled = backupCdnEnabled,
+            preferNonPcdnEnabled = preferNonPcdnEnabled,
+        ).also { hostOrNull = it }
 
     /**
      * 已经存在的那只播放器,没有就返回 null。
@@ -167,6 +174,16 @@ class PlaybackEngine @Inject constructor(
                 .collect { enabled ->
                     backupCdnEnabled = enabled
                     hostOrNull?.backupCdnEnabled = enabled
+                }
+        }
+        // 优先非 PCDN:只影响下一次落座/换轨时同轨地址的先后顺序,不打断正在播的流
+        engineScope.launch {
+            appPreferences.preferences
+                .map { it.preferNonPcdnEnabled }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    preferNonPcdnEnabled = enabled
+                    hostOrNull?.preferNonPcdnEnabled = enabled
                 }
         }
     }

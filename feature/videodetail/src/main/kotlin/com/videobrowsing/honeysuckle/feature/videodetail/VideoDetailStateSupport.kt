@@ -23,6 +23,8 @@ internal fun VideoDetailUiState.withPreferences(
     speed = speed,
     playerGesturesEnabled = toggles.gestures,
     seekGestureEnabled = toggles.seek,
+    seekSensitivity = toggles.seekSensitivity,
+    seekPreviewEnabled = toggles.seekPreview,
     gestureSideSwapped = toggles.sideSwapped,
     longPressBoostEnabled = toggles.longPressBoost,
     longPressBoostSpeed = toggles.longPressBoostSpeed,

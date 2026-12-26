@@ -1,6 +1,7 @@
 package com.videobrowsing.honeysuckle.feature.videodetail
 
 import com.videobrowsing.honeysuckle.core.datastore.general.AppPreferences
+import com.videobrowsing.honeysuckle.core.player.SeekSensitivity
 
 /**
  * 手势层要读的几档读数(设置 → 播放 → 手势,加当前倍速)。
@@ -14,6 +15,10 @@ import com.videobrowsing.honeysuckle.core.datastore.general.AppPreferences
 internal data class GestureOptions(
     val verticalEnabled: Boolean = true,
     val seekEnabled: Boolean = true,
+    /** 横滑调节进度的灵敏度:长视频按档位封顶,不按整段时长线性放大 */
+    val seekSensitivity: SeekSensitivity = SeekSensitivity.DEFAULT,
+    /** 拖动画面 / 进度条时显示时间与预览画面 */
+    val seekPreviewEnabled: Boolean = AppPreferences.DEFAULT_SEEK_PREVIEW_ENABLED,
     val volumeOnRight: Boolean = true,
     /** 设置里的"长按画面加速"开关 */
     val boostEnabled: Boolean = AppPreferences.DEFAULT_LONG_PRESS_BOOST_ENABLED,
@@ -27,6 +32,8 @@ internal data class GestureOptions(
 internal fun gestureOptionsOf(state: VideoDetailUiState) = GestureOptions(
     verticalEnabled = state.playerGesturesEnabled,
     seekEnabled = state.seekGestureEnabled,
+    seekSensitivity = state.seekSensitivity,
+    seekPreviewEnabled = state.seekPreviewEnabled,
     volumeOnRight = !state.gestureSideSwapped,
     boostEnabled = state.longPressBoostEnabled,
     boostSpeed = state.longPressBoostSpeed,

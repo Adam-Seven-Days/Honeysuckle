@@ -32,6 +32,8 @@ private val KEY_PIP_ASPECT = stringPreferencesKey("app.pipAspect")
 private val KEY_PIP_DANMAKU = booleanPreferencesKey("app.pipDanmaku")
 private val KEY_PLAYER_GESTURES = booleanPreferencesKey("app.playerGestures")
 private val KEY_SEEK_GESTURE = booleanPreferencesKey("app.seekGesture")
+private val KEY_SEEK_SENSITIVITY = stringPreferencesKey("app.seekSensitivity")
+private val KEY_SEEK_PREVIEW = booleanPreferencesKey("app.seekPreview")
 private val KEY_GESTURE_SIDE_SWAPPED = booleanPreferencesKey("app.gestureSideSwapped")
 private val KEY_LONG_PRESS_BOOST = booleanPreferencesKey("app.longPressBoost")
 private val KEY_LONG_PRESS_BOOST_SPEED = floatPreferencesKey("app.longPressBoostSpeed")
@@ -44,6 +46,7 @@ private val KEY_AUTO_PLAY_POLICY = stringPreferencesKey("app.autoPlayPolicy")
 private val KEY_DEFAULT_QUALITY = stringPreferencesKey("app.defaultQuality")
 private val KEY_VIDEO_CODECS = stringSetPreferencesKey("app.videoCodecs")
 private val KEY_BACKUP_CDN = booleanPreferencesKey("app.backupCdn")
+private val KEY_PREFER_NON_PCDN = booleanPreferencesKey("app.preferNonPcdn")
 private val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("app.keepScreenOn")
 private val KEY_COMMENT_SORT = stringPreferencesKey("app.commentSort")
 private val KEY_WIFI_ONLY_DOWNLOAD = booleanPreferencesKey("app.wifiOnlyDownload")
@@ -91,6 +94,7 @@ private val GROUP_PLAYBACK = listOf<Preferences.Key<*>>(
     KEY_DEFAULT_QUALITY,
     KEY_VIDEO_CODECS,
     KEY_BACKUP_CDN,
+    KEY_PREFER_NON_PCDN,
     KEY_KEEP_SCREEN_ON,
     KEY_AUTO_PIP,
     KEY_PIP_ONLY_WHILE_PLAYING,
@@ -98,6 +102,8 @@ private val GROUP_PLAYBACK = listOf<Preferences.Key<*>>(
     KEY_PIP_DANMAKU,
     KEY_PLAYER_GESTURES,
     KEY_SEEK_GESTURE,
+    KEY_SEEK_SENSITIVITY,
+    KEY_SEEK_PREVIEW,
     KEY_GESTURE_SIDE_SWAPPED,
     KEY_LONG_PRESS_BOOST,
     KEY_LONG_PRESS_BOOST_SPEED,
@@ -202,6 +208,14 @@ class AppPreferenceRepository @Inject constructor(@GeneralStore private val data
         dataStore.edit { it[KEY_SEEK_GESTURE] = enabled }
     }
 
+    override suspend fun setSeekSensitivityId(id: String) {
+        dataStore.edit { it[KEY_SEEK_SENSITIVITY] = id.sanitizeStorageId() }
+    }
+
+    override suspend fun setSeekPreviewEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_SEEK_PREVIEW] = enabled }
+    }
+
     override suspend fun setGestureSideSwapped(swapped: Boolean) {
         dataStore.edit { it[KEY_GESTURE_SIDE_SWAPPED] = swapped }
     }
@@ -248,7 +262,7 @@ class AppPreferenceRepository @Inject constructor(@GeneralStore private val data
     }
 
     /**
-     * 编码多选:盘上仍只落英文 id,词表与"空集退 AVC"由读侧(`:core:model` 的 `VideoCodec`)决定。
+     * 编码多选:盘上仍只落英文 id,词表与"空集退默认全选"由读侧(`:core:model` 的 `VideoCodec`)决定。
      *
      * 写侧顺手清洗一遍:空串与超长的旧值不进盘,免得读侧每一次都要过滤同一批垃圾。
      */
@@ -258,6 +272,10 @@ class AppPreferenceRepository @Inject constructor(@GeneralStore private val data
 
     override suspend fun setBackupCdnEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_BACKUP_CDN] = enabled }
+    }
+
+    override suspend fun setPreferNonPcdnEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_PREFER_NON_PCDN] = enabled }
     }
 
     override suspend fun setKeepScreenOnEnabled(enabled: Boolean) {
@@ -391,6 +409,8 @@ internal fun Preferences.toAppPreferences(): AppPreferences = AppPreferences(
     pipDanmakuVisible = this[KEY_PIP_DANMAKU] ?: AppPreferences.DEFAULT_PIP_DANMAKU_VISIBLE,
     playerGesturesEnabled = this[KEY_PLAYER_GESTURES] ?: AppPreferences.DEFAULT_PLAYER_GESTURES_ENABLED,
     seekGestureEnabled = this[KEY_SEEK_GESTURE] ?: AppPreferences.DEFAULT_SEEK_GESTURE_ENABLED,
+    seekSensitivityId = this[KEY_SEEK_SENSITIVITY].sanitizeStorageId(),
+    seekPreviewEnabled = this[KEY_SEEK_PREVIEW] ?: AppPreferences.DEFAULT_SEEK_PREVIEW_ENABLED,
     gestureSideSwapped = this[KEY_GESTURE_SIDE_SWAPPED] ?: AppPreferences.DEFAULT_GESTURE_SIDE_SWAPPED,
     longPressBoostEnabled = this[KEY_LONG_PRESS_BOOST] ?: AppPreferences.DEFAULT_LONG_PRESS_BOOST_ENABLED,
     longPressBoostSpeed = (this[KEY_LONG_PRESS_BOOST_SPEED] ?: AppPreferences.DEFAULT_LONG_PRESS_BOOST_SPEED)
@@ -404,6 +424,7 @@ internal fun Preferences.toAppPreferences(): AppPreferences = AppPreferences(
     defaultQualityId = this[KEY_DEFAULT_QUALITY].sanitizeStorageId(),
     videoCodecIds = this[KEY_VIDEO_CODECS].orEmpty().sanitizeStorageIds(),
     backupCdnEnabled = this[KEY_BACKUP_CDN] ?: AppPreferences.DEFAULT_BACKUP_CDN_ENABLED,
+    preferNonPcdnEnabled = this[KEY_PREFER_NON_PCDN] ?: AppPreferences.DEFAULT_PREFER_NON_PCDN_ENABLED,
     keepScreenOnEnabled = this[KEY_KEEP_SCREEN_ON] ?: AppPreferences.DEFAULT_KEEP_SCREEN_ON_ENABLED,
     commentSortId = this[KEY_COMMENT_SORT].sanitizeStorageId(),
     wifiOnlyDownload = this[KEY_WIFI_ONLY_DOWNLOAD] ?: AppPreferences.DEFAULT_WIFI_ONLY_DOWNLOAD,

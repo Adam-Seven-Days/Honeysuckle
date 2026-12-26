@@ -66,6 +66,10 @@ sealed interface SettingsAction {
     data class PipDanmakuVisible(val visible: Boolean) : SettingsAction
     data class PlayerGesturesEnabled(val enabled: Boolean) : SettingsAction
     data class SeekGestureEnabled(val enabled: Boolean) : SettingsAction
+
+    /** 横滑调节进度灵敏度(英文 id,与 `SeekSensitivity.storageId` 同表) */
+    data class SeekSensitivity(val storageId: String) : SettingsAction
+    data class SeekPreviewEnabled(val enabled: Boolean) : SettingsAction
     data class GestureSideSwapped(val swapped: Boolean) : SettingsAction
 
     /** 长按画面加速的开关与那一档倍速:两把键各写各的,与手势那几条同一条口径 */
@@ -88,6 +92,9 @@ sealed interface SettingsAction {
 
     /** 备用 CDN:主地址失败时换 `backupUrls` 重试 */
     data class BackupCdnEnabled(val enabled: Boolean) : SettingsAction
+
+    /** 优先使用非 PCDN 节点:同轨的非 PCDN 地址排在 PCDN 前面 */
+    data class PreferNonPcdnEnabled(val enabled: Boolean) : SettingsAction
     data class KeepScreenOnEnabled(val enabled: Boolean) : SettingsAction
 
     /** 详情页评论的默认排序(英文 id,与 `CommentSort.storageId` 同表) */
@@ -254,6 +261,8 @@ class SettingsViewModel @Inject constructor(
             is SettingsAction.PipDanmakuVisible,
             is SettingsAction.PlayerGesturesEnabled,
             is SettingsAction.SeekGestureEnabled,
+            is SettingsAction.SeekSensitivity,
+            is SettingsAction.SeekPreviewEnabled,
             is SettingsAction.GestureSideSwapped,
             is SettingsAction.LongPressBoostEnabled,
             is SettingsAction.LongPressBoostSpeed,
@@ -264,6 +273,7 @@ class SettingsViewModel @Inject constructor(
             is SettingsAction.DefaultQuality,
             is SettingsAction.ToggleVideoCodec,
             is SettingsAction.BackupCdnEnabled,
+            is SettingsAction.PreferNonPcdnEnabled,
             is SettingsAction.KeepScreenOnEnabled,
             is SettingsAction.BackgroundPlayEnabled,
             is SettingsAction.FullscreenOrientation,
@@ -326,6 +336,7 @@ class SettingsViewModel @Inject constructor(
             is SettingsAction.AutoPlayPolicy -> appPreferences.setAutoPlayPolicyId(action.storageId)
             is SettingsAction.DefaultQuality -> appPreferences.setDefaultQualityId(action.storageId)
             is SettingsAction.BackupCdnEnabled -> appPreferences.setBackupCdnEnabled(action.enabled)
+            is SettingsAction.PreferNonPcdnEnabled -> appPreferences.setPreferNonPcdnEnabled(action.enabled)
             is SettingsAction.KeepScreenOnEnabled -> appPreferences.setKeepScreenOnEnabled(action.enabled)
             is SettingsAction.BackgroundPlayEnabled -> appPreferences.setBackgroundPlayEnabled(action.enabled)
             is SettingsAction.FullscreenOrientation -> appPreferences.setFullscreenOrientationId(action.storageId)
@@ -337,15 +348,30 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** 窗口形态与小窗、手势那一串,以及下载那两把 —— 都在同一屏上,只是不属同一张卡 */
+    /** 窗口形态与小窗、手势与下载这几张卡;复杂度上限逼着按卡再拆两支 */
     private suspend fun writeWindowAndDownload(action: SettingsAction) {
+        writePipAndWindow(action)
+        writeGestureAndDownload(action)
+    }
+
+    /** 画中画四格:开关、仅播放时、画幅、小窗弹幕 */
+    private suspend fun writePipAndWindow(action: SettingsAction) {
         when (action) {
             is SettingsAction.AutoPipEnabled -> appPreferences.setAutoPipEnabled(action.enabled)
             is SettingsAction.PipOnlyWhilePlaying -> appPreferences.setPipOnlyWhilePlaying(action.enabled)
             is SettingsAction.PipAspect -> appPreferences.setPipAspectId(action.storageId)
             is SettingsAction.PipDanmakuVisible -> appPreferences.setPipDanmakuVisible(action.visible)
+            else -> Unit
+        }
+    }
+
+    /** 手势那串(含横滑灵敏度与预览)以及下载那两把 —— 都在同一屏上,只是不属同一张卡 */
+    private suspend fun writeGestureAndDownload(action: SettingsAction) {
+        when (action) {
             is SettingsAction.PlayerGesturesEnabled -> appPreferences.setPlayerGesturesEnabled(action.enabled)
             is SettingsAction.SeekGestureEnabled -> appPreferences.setSeekGestureEnabled(action.enabled)
+            is SettingsAction.SeekSensitivity -> appPreferences.setSeekSensitivityId(action.storageId)
+            is SettingsAction.SeekPreviewEnabled -> appPreferences.setSeekPreviewEnabled(action.enabled)
             is SettingsAction.GestureSideSwapped -> appPreferences.setGestureSideSwapped(action.swapped)
             is SettingsAction.LongPressBoostEnabled -> appPreferences.setLongPressBoostEnabled(action.enabled)
             is SettingsAction.LongPressBoostSpeed -> appPreferences.setLongPressBoostSpeed(action.speed)

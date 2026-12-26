@@ -24,6 +24,7 @@ object HsyRoute {
     const val SETTINGS = "settings"
     const val SETTINGS_SECTION_PATTERN = "settings/{section}"
     const val CACHE = "cache"
+    const val DIAGNOSTICS = "diagnostics"
     const val ABOUT = "about"
     const val SEARCH = "search"
     const val LOGIN = "login"
@@ -69,6 +70,7 @@ object HsyRoute {
         MineTarget.SEARCH -> SEARCH
         MineTarget.CACHE -> CACHE
         MineTarget.SETTINGS -> SETTINGS
+        MineTarget.DIAGNOSTICS -> DIAGNOSTICS
         MineTarget.ABOUT -> ABOUT
         MineTarget.LOGIN -> LOGIN
     }

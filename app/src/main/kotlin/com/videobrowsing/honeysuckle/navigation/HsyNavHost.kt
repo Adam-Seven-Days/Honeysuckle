@@ -43,6 +43,7 @@ import com.videobrowsing.honeysuckle.core.player.PlaybackEngine
 import com.videobrowsing.honeysuckle.feature.anime.ANIME_SEASON_ID_ARG
 import com.videobrowsing.honeysuckle.feature.anime.AnimeDetailScreen
 import com.videobrowsing.honeysuckle.feature.anime.AnimeScreen
+import com.videobrowsing.honeysuckle.feature.diagnostics.PlaybackDiagnosticsScreen
 import com.videobrowsing.honeysuckle.feature.dynamic.ARTICLE_ID_ARG
 import com.videobrowsing.honeysuckle.feature.dynamic.ArticleScreen
 import com.videobrowsing.honeysuckle.feature.dynamic.DynamicScreen
@@ -446,6 +447,12 @@ private fun NavGraphBuilder.managementDestinations(navController: NavHostControl
     }
     composable(HsyRoute.CACHE) {
         CacheScreen(
+            viewModel = hiltViewModel(),
+            onBack = { navController.popBackStack() },
+        )
+    }
+    composable(HsyRoute.DIAGNOSTICS) {
+        PlaybackDiagnosticsScreen(
             viewModel = hiltViewModel(),
             onBack = { navController.popBackStack() },
         )

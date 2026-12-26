@@ -144,6 +144,12 @@ private fun SettingsSection(danmakuEnabled: Boolean?, onNavigate: (MineTarget) -
             onClick = { onNavigate(MineTarget.SETTINGS) },
         )
         HsySettingRow(
+            title = "播放诊断",
+            icon = HsyIcons.warning,
+            supporting = "排查播放失败、清晰度缺失等问题：网络、平台接口、CDN 过滤、本机解码",
+            onClick = { onNavigate(MineTarget.DIAGNOSTICS) },
+        )
+        HsySettingRow(
             title = "关于金银花",
             icon = HsyIcons.info,
             onClick = { onNavigate(MineTarget.ABOUT) },

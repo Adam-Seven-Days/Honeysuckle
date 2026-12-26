@@ -90,6 +90,23 @@ internal fun PlayerSeekPreview(host: HsyPlayerHost, ui: PlayerUi) {
     }
 }
 
+/** 关掉预览画面后仍保留拖动读数:只画时间,不拉起第二条播放器 */
+@Composable
+internal fun SeekTimeHud(ui: PlayerUi) {
+    if (!ui.dragging || ui.durationMs <= 0L) return
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = seekPreviewTime(ui.dragPositionMs, ui.durationMs),
+            color = Color.White,
+            style = Hsy.typography.titleMedium,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = PREVIEW_SCRIM_ALPHA))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+    }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun SeekPreviewCard(preview: ExoPlayer?, status: String?, time: String, modifier: Modifier = Modifier) {

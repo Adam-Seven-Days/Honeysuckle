@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.videobrowsing.honeysuckle.core.common.formatClock
+import com.videobrowsing.honeysuckle.core.common.formatCount
 import com.videobrowsing.honeysuckle.core.designsystem.component.HsyEmptyState
 import com.videobrowsing.honeysuckle.core.designsystem.component.HsyErrorState
 import com.videobrowsing.honeysuckle.core.designsystem.component.HsySettingRow
@@ -252,6 +253,8 @@ private fun FolderItems(
                     item = item,
                     supporting = listOfNotNull(
                         item.upName.takeIf { it.isNotBlank() },
+                        item.viewCount.takeIf { it > 0 }?.let { "${formatCount(it)} 播放" },
+                        item.danmakuCount.takeIf { it > 0 }?.let { "${formatCount(it)} 弹幕" },
                         formatClock(item.durationSec.toLong()),
                     ).joinToString(" · "),
                     selection = selection,

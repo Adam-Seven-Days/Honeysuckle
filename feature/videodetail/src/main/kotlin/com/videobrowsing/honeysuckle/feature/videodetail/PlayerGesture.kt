@@ -1,13 +1,16 @@
 package com.videobrowsing.honeysuckle.feature.videodetail
 
+import com.videobrowsing.honeysuckle.core.player.SeekSensitivity
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * 播放器手势的纯计算。
  *
- * 拆出来只有一个理由:竖向拖动换算多少亮度/音量,能在 JVM 里钉边界;真机上"拖起来顺不顺手"
- * 仍只能实拍。手感参数 [GESTURE_SENSITIVITY]=1.2 表示"拖满整屏 = 改满量程再多一点",
- * 与主流播放器一致 —— 手势是不是从系统边缘来、要不要消耗事件,归屏上那一层。
+ * 拆出来只有一个理由:竖向拖动换算多少亮度/音量、横滑换算到哪一毫秒,都能在 JVM 里钉边界;
+ * 真机上"拖起来顺不顺手"仍只能实拍。手感参数 [GESTURE_SENSITIVITY]=1.2 表示
+ * "拖满整屏 = 改满量程再多一点",与主流播放器一致 —— 手势是不是从系统边缘来、
+ * 要不要消耗事件,归屏上那一层。
  */
 internal object PlayerGesture {
 
@@ -32,6 +35,27 @@ internal object PlayerGesture {
     fun brightnessDelta(dragDy: Float, heightPx: Int): Float {
         if (heightPx <= 0) return 0f
         return -dragDy / heightPx * GESTURE_SENSITIVITY
+    }
+
+    /**
+     * 横向拖动 → 目标进度(毫秒)。
+     *
+     * 换算吃的是**这一把拖动累计的位移** [dragDx](不是单帧增量),避免逐帧截断累积误差;
+     * 跨度按 [SeekSensitivity.spanMs] 取档位上限或整段时长,不再拿"整段时长"直接乘屏幕比例 ——
+     * 长视频轻扫几毫米不会一下跳走好几分钟。结果始终夹在 `0..durationMs`。
+     */
+    fun seekPosition(
+        startMs: Long,
+        dragDx: Float,
+        widthPx: Int,
+        durationMs: Long,
+        sensitivity: SeekSensitivity = SeekSensitivity.DEFAULT,
+    ): Long {
+        if (durationMs <= 0L) return 0L
+        if (widthPx <= 0) return startMs.coerceIn(0L, durationMs)
+        val spanMs = sensitivity.spanMs(durationMs)
+        val offsetMs = (dragDx.toDouble() / widthPx * spanMs).roundToLong()
+        return (startMs + offsetMs).coerceIn(0L, durationMs)
     }
 
     /** 下一 P 的下标;已经是最后一 P 时 null(自动连播据此收手) */
