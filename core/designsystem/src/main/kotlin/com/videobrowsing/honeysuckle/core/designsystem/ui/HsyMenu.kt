@@ -22,6 +22,10 @@ import androidx.compose.ui.window.PopupProperties
 import com.videobrowsing.honeysuckle.core.designsystem.theme.Hsy
 import com.videobrowsing.honeysuckle.core.designsystem.theme.LocalHsyContentColor
 
+/** 菜单宽度跟着内容走:最短 160dp 容纳两三个字,最长 240dp 防止长词把菜单拉成整屏宽 */
+private val MENU_MIN_WIDTH = 160.dp
+private val MENU_MAX_WIDTH = 240.dp
+
 /**
  * 下拉菜单:贴着触发控件的左上方弹出。
  *
@@ -44,7 +48,7 @@ fun DropdownMenu(
         offset = IntOffset(0, anchorOffsetPx),
     ) {
         Surface(
-            modifier = modifier.widthIn(min = 160.dp),
+            modifier = modifier.widthIn(min = MENU_MIN_WIDTH, max = MENU_MAX_WIDTH),
             shape = RoundedCornerShape(Hsy.shapes.medium),
             color = Hsy.colors.surface,
             border = BorderStroke(1.dp, Hsy.colors.outlineVariant),
@@ -68,7 +72,7 @@ fun DropdownMenuItem(
     CompositionLocalProvider(LocalHsyContentColor provides contentColor) {
         Row(
             modifier = modifier
-                .widthIn(min = 160.dp)
+                .widthIn(min = MENU_MIN_WIDTH)
                 .defaultMinSize(minHeight = 48.dp)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -77,7 +81,8 @@ fun DropdownMenuItem(
             if (leadingIcon != null) {
                 CompositionLocalProvider(LocalHsyContentColor provides contentColor) { leadingIcon() }
             }
-            Column(modifier = Modifier.weight(1f)) {
+            // fill = false:文字短时让整行收窄到内容宽度,而不是把菜单撑满父级给的宽度
+            Column(modifier = Modifier.weight(1f, fill = false)) {
                 CompositionLocalProvider(LocalHsyContentColor provides contentColor) { text() }
             }
             if (trailingIcon != null) {

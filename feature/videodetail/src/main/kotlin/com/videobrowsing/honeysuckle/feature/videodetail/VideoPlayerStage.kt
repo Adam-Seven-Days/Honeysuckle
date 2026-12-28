@@ -2,8 +2,15 @@
 
 package com.videobrowsing.honeysuckle.feature.videodetail
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.text.format.DateFormat as AndroidDateFormat
 import android.view.LayoutInflater
 import androidx.annotation.OptIn
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,14 +39,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
+import androidx.core.content.ContextCompat
 import androidx.media3.ui.PlayerView
 import com.videobrowsing.honeysuckle.core.common.formatClock
 import com.videobrowsing.honeysuckle.core.danmaku.host.DanmakuHost
@@ -63,7 +78,9 @@ import com.videobrowsing.honeysuckle.core.player.danmaku.DanmakuDensity
 import com.videobrowsing.honeysuckle.core.player.danmaku.DanmakuFramePace
 import com.videobrowsing.honeysuckle.core.player.danmaku.DanmakuScreener
 import com.videobrowsing.honeysuckle.core.player.danmaku.DanmakuSpeed
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -412,12 +429,15 @@ private fun BoxScope.PlayerBottomControls(inputs: PlayerStageInputs, intents: Pl
             }
             SleepMenu(inputs.extras.sleepRemainingMs, intents.onSetSleep)
             intents.window.onEnterPip?.let { StageTap("画中画", it) }
-            StageTap(if (inputs.fullscreen) "退出全屏" else "全屏", intents.window.onToggleFullscreen)
+            // 全屏时左上角已有返回箭头,右下角不再并排摆第二个"退出全屏";画中画里同样不摆
+            if (!inputs.fullscreen) {
+                StageTap("全屏", intents.window.onToggleFullscreen)
+            }
         }
     }
 }
 
-/** 控制条顶行:退出全屏、片名、弹幕开关;片名占满中间剩余宽度 */
+/** 控制条顶行:全屏摆返回箭头、片名与弹幕开关;竖屏页内不摆片名,只让弹幕开关贴右 */
 @Composable
 private fun BoxScope.PlayerTopRow(inputs: PlayerStageInputs, intents: PlayerIntents) {
     Row(
@@ -425,16 +445,34 @@ private fun BoxScope.PlayerTopRow(inputs: PlayerStageInputs, intents: PlayerInte
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (inputs.fullscreen) {
-            TextButton(onClick = intents.window.onExitFullscreen) { Text("退出全屏", color = Color.White) }
+            // 左上角只摆返回箭头;文案交给读屏,和竖屏详情页的返回键同一形状
+            Icon(
+                imageVector = HsyIcons.back,
+                contentDescription = "退出全屏",
+                tint = Color.White,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClick = intents.window.onExitFullscreen)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .size(22.dp),
+            )
+            Text(
+                text = inputs.state.detail?.brief?.title.orEmpty(),
+                style = Hsy.typography.titleSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+        } else {
+            // 竖屏播放器顶部不再摆片名:标题与元信息在简介区里,这里留空把弹幕开关推到右边
+            Spacer(modifier = Modifier.weight(1f))
         }
-        Text(
-            text = inputs.state.detail?.brief?.title.orEmpty(),
-            style = Hsy.typography.titleSmall,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-        )
+        if (inputs.fullscreen) {
+            // 全屏(横屏)时系统状态栏被藏掉:时间与电量补在弹幕开关左边,竖屏页内不摆
+            PlayerStatusRow()
+        }
         if (inputs.danmakuToggleInStage) {
             DanmakuToggle(
                 enabled = inputs.state.danmakuPreferences.enabled,
@@ -443,6 +481,160 @@ private fun BoxScope.PlayerTopRow(inputs: PlayerStageInputs, intents: PlayerInte
         }
     }
 }
+
+/**
+ * 全屏控制条顶行的状态读数:当前时间与电量(图标在左、百分比在右)。
+ *
+ * 时间跟系统 12/24 小时制与地区格式走,对齐到下一分钟整点刷新;
+ * 电量订阅系统粘性广播 ACTION_BATTERY_CHANGED(注册即回当前值,不必轮询),拿不到时整组隐藏。
+ */
+@Composable
+private fun PlayerStatusRow() {
+    val context = LocalContext.current
+    val time = rememberClockText(context)
+    val batteryPercent = rememberBatteryPercent(context)
+    Row(
+        modifier = Modifier.padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = time,
+            style = Hsy.typography.labelMedium,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (batteryPercent != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                BatteryIndicator(
+                    percent = batteryPercent,
+                    modifier = Modifier.size(width = 18.dp, height = 12.dp),
+                )
+                Text(
+                    text = "$batteryPercent%",
+                    style = Hsy.typography.labelMedium,
+                    color = batteryLevelColor(batteryPercent),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 系统状态栏那种电池图标:白色外框 + 右侧正极帽,内部按电量百分比从左往右填充。
+ * 外框保持白色(深色画面上始终看得清),填充色与旁边的百分比文字按电量档位一起变化。
+ */
+@Composable
+private fun BatteryIndicator(percent: Int, modifier: Modifier = Modifier) {
+    val fillColor = batteryLevelColor(percent)
+    Canvas(modifier = modifier) {
+        val safePercent = percent.coerceIn(0, 100)
+        val strokeWidth = 1.3.dp.toPx()
+        val capWidth = 1.8.dp.toPx()
+        val capHeight = 4.5.dp.toPx()
+        val capGap = 0.6.dp.toPx()
+        val bodyLeft = strokeWidth / 2f
+        val bodyTop = strokeWidth / 2f
+        val bodyWidth = size.width - capWidth - capGap - strokeWidth
+        val bodyHeight = size.height - strokeWidth
+        val corner = 2.dp.toPx()
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(bodyLeft, bodyTop),
+            size = Size(bodyWidth, bodyHeight),
+            cornerRadius = CornerRadius(corner, corner),
+            style = Stroke(width = strokeWidth),
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(bodyLeft + bodyWidth + capGap, size.height / 2f - capHeight / 2f),
+            size = Size(capWidth, capHeight),
+            cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx()),
+        )
+        val inset = strokeWidth + 1.1.dp.toPx()
+        val innerLeft = bodyLeft + inset
+        val innerTop = bodyTop + inset
+        val innerHeight = bodyHeight - inset * 2f
+        val innerWidthMax = bodyWidth - inset * 2f
+        val fillWidth = innerWidthMax * safePercent / 100f
+        if (fillWidth > 0f) {
+            val fillRadius = minOf(1.dp.toPx(), fillWidth / 2f, innerHeight / 2f)
+            drawRoundRect(
+                color = fillColor,
+                topLeft = Offset(innerLeft, innerTop),
+                size = Size(fillWidth, innerHeight),
+                cornerRadius = CornerRadius(fillRadius, fillRadius),
+            )
+        }
+    }
+}
+
+private fun batteryLevelColor(percent: Int): Color = when {
+    percent <= BATTERY_LOW_PERCENT -> BATTERY_RED
+    percent <= BATTERY_MEDIUM_PERCENT -> BATTERY_YELLOW
+    else -> BATTERY_GREEN
+}
+
+@Composable
+private fun rememberClockText(context: Context): String {
+    var text by remember(context) { mutableStateOf(formatTime(context)) }
+    LaunchedEffect(context) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            text = formatTime(context)
+            // 对齐到下一分钟整点,避免每次重启都从"偏移了几秒"继续累加
+            delay(CLOCK_TICK_MS - now % CLOCK_TICK_MS)
+        }
+    }
+    return text
+}
+
+private fun formatTime(context: Context): String = AndroidDateFormat.getTimeFormat(context).format(Date())
+
+@Composable
+private fun rememberBatteryPercent(context: Context): Int? {
+    var percent by remember(context) { mutableStateOf<Int?>(null) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                percent = batteryPercentOf(intent)
+            }
+        }
+        // 系统粘性广播:registerReceiver 的返回值就是当前电量,不用等下一次变化
+        val sticky = ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        if (sticky != null) percent = batteryPercentOf(sticky)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return percent
+}
+
+private fun batteryPercentOf(intent: Intent?): Int? {
+    if (intent == null) return null
+    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+    if (level < 0 || scale <= 0) return null
+    return (level * 100 / scale).coerceIn(0, 100)
+}
+
+private const val CLOCK_TICK_MS = 60_000L
+
+/** 电量档位:20% 及以下红、21%~50% 黄、其余绿 */
+private const val BATTERY_LOW_PERCENT = 20
+private const val BATTERY_MEDIUM_PERCENT = 50
+private val BATTERY_RED = Color(0xFFFF4D4F)
+private val BATTERY_YELLOW = Color(0xFFFFC53D)
+private val BATTERY_GREEN = Color(0xFF52C41A)
 
 /** 控制条上的小按钮:按文字宽度排,不用 TextButton 那圈最少 64dp 的内边距(六枚一起放不下) */
 @Composable

@@ -2,12 +2,14 @@ package com.videobrowsing.honeysuckle.core.data.search
 
 import com.videobrowsing.honeysuckle.core.common.HsyResult
 import com.videobrowsing.honeysuckle.core.data.di.IoDispatcher
+import com.videobrowsing.honeysuckle.core.data.remote.SearchRecommendApi
 import com.videobrowsing.honeysuckle.core.data.remote.SearchSuggestApi
 import com.videobrowsing.honeysuckle.core.data.remote.UserSearchApi
 import com.videobrowsing.honeysuckle.core.data.remote.VideoSearchApi
 import com.videobrowsing.honeysuckle.core.database.search.SearchHistoryDao
 import com.videobrowsing.honeysuckle.core.database.search.SearchHistoryEntity
 import com.videobrowsing.honeysuckle.core.database.search.toDomain
+import com.videobrowsing.honeysuckle.core.model.SearchDiscoveryItem
 import com.videobrowsing.honeysuckle.core.model.SearchHistoryEntry
 import com.videobrowsing.honeysuckle.core.model.SearchPage
 import com.videobrowsing.honeysuckle.core.model.UserSearchPage
@@ -30,6 +32,7 @@ class DefaultSearchRepository @Inject constructor(
     private val searchApi: VideoSearchApi,
     private val userSearchApi: UserSearchApi,
     private val suggestApi: SearchSuggestApi,
+    private val recommendApi: SearchRecommendApi,
     private val historyDao: SearchHistoryDao,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : SearchRepository {
@@ -42,6 +45,9 @@ class DefaultSearchRepository @Inject constructor(
 
     override suspend fun users(keyword: String, pageIndex: Int): HsyResult<UserSearchPage> =
         withContext(ioDispatcher) { userSearchApi.fetch(keyword, pageIndex) }
+
+    override suspend fun discoveries(): HsyResult<List<SearchDiscoveryItem>> =
+        withContext(ioDispatcher) { recommendApi.fetch() }
 
     override fun history(limit: Int): Flow<List<SearchHistoryEntry>> =
         historyDao.observeRecent(limit).map { rows -> rows.map { it.toDomain() } }

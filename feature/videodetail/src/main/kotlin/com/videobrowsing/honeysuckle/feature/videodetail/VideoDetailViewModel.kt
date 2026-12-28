@@ -76,6 +76,8 @@ data class VideoDetailUiState(
     val detailLoading: Boolean = true,
     val detailError: String? = null,
     val detail: VideoDetail? = null,
+    /** 视频标签;取不到或失败时保持空列表,屏上不占位置 */
+    val tags: List<String> = emptyList(),
     val related: List<FeedItem> = emptyList(),
     val relatedLoading: Boolean = false,
     val relatedError: String? = null,
@@ -264,6 +266,7 @@ class VideoDetailViewModel @Inject constructor(
     val state: StateFlow<VideoDetailUiState> = mutableState.asStateFlow()
 
     private var detailJob: Job? = null
+    private var tagsJob: Job? = null
     private var relatedJob: Job? = null
     private var playbackJob: Job? = null
     private var danmakuJob: Job? = null
@@ -487,6 +490,7 @@ class VideoDetailViewModel @Inject constructor(
         detailJob?.cancel()
         playbackJob?.cancel()
         danmakuJob?.cancel()
+        tagsJob?.cancel()
         relatedJob?.cancel()
         detailJob = viewModelScope.launch {
             mutableState.update { it.resetForReload() }
@@ -495,6 +499,7 @@ class VideoDetailViewModel @Inject constructor(
                     val detail = result.value
                     val index = initialPartIndex(detail, partIndex)
                     mutableState.update { it.copy(detail = detail, detailLoading = false, partIndex = index) }
+                    loadTags()
                     loadRelated()
                     loadInteraction(detail)
                     loadWatchLater()
@@ -526,6 +531,20 @@ class VideoDetailViewModel @Inject constructor(
         val cid = pendingCid ?: return fallback
         pendingCid = null
         return detail.parts.indexOfFirst { it.cid == cid }.takeIf { it >= 0 } ?: fallback
+    }
+
+    /** 标签是"尽力而为":失败不提示、不占位,详情与播放照常 */
+    private fun loadTags() {
+        tagsJob?.cancel()
+        tagsJob = viewModelScope.launch {
+            when (val result = detailRepository.tags(bvid)) {
+                is HsyResult.Success -> {
+                    mutableState.update { it.copy(tags = result.value) }
+                }
+
+                is HsyResult.Failure -> Unit
+            }
+        }
     }
 
     private fun loadRelated() {

@@ -22,6 +22,8 @@ enum class HsyChannel(
             // 联想词是独立域(2026-10-31 搜索链落地时接入):不带指纹头时它会直接回空数组,
             // 看起来像"没有联想词",其实是被当成脚本流量挡掉了
             "s.search.bilibili.com",
+            // 搜索发现(搜索推荐)在 app 域:无 UA/Referer 时平台直接回 HTTP 412,必须一起带上指纹头
+            "app.bilibili.com",
         ),
         refererBase = "https://www.bilibili.com/",
     ),

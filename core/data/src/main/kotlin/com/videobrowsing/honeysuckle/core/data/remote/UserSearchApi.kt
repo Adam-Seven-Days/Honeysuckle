@@ -51,10 +51,25 @@ class UserSearchApi(
     }
 
     private fun pageOf(keyword: String, pageIndex: Int, data: JsonObject): HsyResult<UserSearchPage> {
-        val nodes = data.arrOr("result")
-            ?: return HsyResult.Failure(AppError.Decode("code=0 但 result 缺失或不是数组(接口形状疑似变更)"))
-        val users = nodes.mapNotNull { element -> (element as? JsonObject)?.let(::userOf) }
         val numPages = data.intOr("numPages")
+        val nodes = data.arrOr("result")
+        if (nodes == null) {
+            // 实测(2026-12-28):用户搜索零命中时平台直接省掉 result 键,只回 numResults=0 / numPages=0。
+            // 这不是接口变形,而是"没有这个人";若真带结果却没有数组,才按形状变更报解析失败。
+            if (data.intOr("numResults") == 0) {
+                return HsyResult.Success(
+                    UserSearchPage(
+                        keyword = keyword,
+                        pageIndex = pageIndex,
+                        items = emptyList(),
+                        moreAvailable = false,
+                        total = 0,
+                    ),
+                )
+            }
+            return HsyResult.Failure(AppError.Decode("code=0 但 result 缺失或不是数组(接口形状疑似变更)"))
+        }
+        val users = nodes.mapNotNull { element -> (element as? JsonObject)?.let(::userOf) }
         return HsyResult.Success(
             UserSearchPage(
                 keyword = keyword,

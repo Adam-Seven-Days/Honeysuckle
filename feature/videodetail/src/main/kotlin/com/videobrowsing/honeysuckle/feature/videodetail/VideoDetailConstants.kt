@@ -11,8 +11,10 @@ internal const val CONTROL_SCRIM_ALPHA = 0.32f
 
 /** 错误整块盖在画面上时那一层遮罩:比控制条更深,文字不跟画面抢 */
 internal const val ERROR_SCRIM_ALPHA = 0.62f
-internal const val DESCRIPTION_PREVIEW_CHARS = 90
-internal const val DESCRIPTION_COLLAPSED_LINES = 4
+internal const val DESCRIPTION_COLLAPSED_LINES = 3
+
+/** 标签收起态先摆几个;超过这个数才出现整块"展开/收起" */
+internal const val TAG_COLLAPSED_COUNT = 5
 internal const val AUTO_QUALITY_LABEL = "自动"
 internal const val PERCENT_SCALE = 100
 

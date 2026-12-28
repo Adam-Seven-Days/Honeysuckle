@@ -44,6 +44,7 @@ internal fun VideoDetailUiState.resetForReload(): VideoDetailUiState = copy(
     detailLoading = true,
     detailError = null,
     detail = null,
+    tags = emptyList(),
     playback = null,
     offlineSource = null,
     playbackError = null,

@@ -18,24 +18,41 @@ import com.videobrowsing.honeysuckle.core.player.FullscreenOrientation
 // 两者没有一处共用;合在一张文件里只会让"这个 effect 什么时候撤销"要翻两屏才找得着。
 
 /**
- * 全屏期间按设置里那一档锁方向,并藏起状态栏;离开这一页或退出全屏都恢复原状。
+ * 全屏的窗口状态:方向与系统栏分两条走,时机不同。
+ *
+ * - 方向听 [fullscreen](用户意图):进入立即请求横屏/跟随传感器,退出立即交回系统;
+ * - 系统栏听 [stageFullscreen](实际落地的整屏形态):等方向真的到位再藏栏、转回竖屏再显示,
+ *   否则旋转途中插入点(insets)先变一次、布局再变一次,也会贡献一帧闪动。
  *
  * [orientation] 是 `:core:player` 的档位而不是 `ActivityInfo` 那两个常量:方向枚举属于窗口侧,
  * 词表属于设置侧,这一层只做一次翻译。"跟随手机旋转"用的是 `FULL_SENSOR` 而不是 `SENSOR` ——
  * 前者连倒置也认,躺着举着手机的人不该被系统拦在横屏回不来。
  */
 @Composable
-internal fun FullscreenWindowEffect(fullscreen: Boolean, activity: Activity?, orientation: FullscreenOrientation) {
+internal fun FullscreenWindowEffect(
+    fullscreen: Boolean,
+    stageFullscreen: Boolean,
+    activity: Activity?,
+    orientation: FullscreenOrientation,
+) {
     LaunchedEffect(fullscreen, activity, orientation) {
         if (activity == null) return@LaunchedEffect
-        if (fullscreen) {
-            activity.requestedOrientation = when (orientation) {
+        activity.requestedOrientation = if (fullscreen) {
+            when (orientation) {
                 FullscreenOrientation.LOCK_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 FullscreenOrientation.FOLLOW_SENSOR -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             }
-            systemBarsController(activity).hide(WindowInsetsCompat.Type.systemBars())
         } else {
-            restoreWindow(activity)
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+    LaunchedEffect(stageFullscreen, activity) {
+        if (activity == null) return@LaunchedEffect
+        val controller = systemBarsController(activity)
+        if (stageFullscreen) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 }

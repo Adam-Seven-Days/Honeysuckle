@@ -8,8 +8,10 @@ import com.videobrowsing.honeysuckle.core.data.remote.PasswordLoginApi
 import com.videobrowsing.honeysuckle.core.data.remote.PlayUrlApi
 import com.videobrowsing.honeysuckle.core.data.remote.QrLoginApi
 import com.videobrowsing.honeysuckle.core.data.remote.RelatedVideosApi
+import com.videobrowsing.honeysuckle.core.data.remote.SearchRecommendApi
 import com.videobrowsing.honeysuckle.core.data.remote.SearchSuggestApi
 import com.videobrowsing.honeysuckle.core.data.remote.VideoSearchApi
+import com.videobrowsing.honeysuckle.core.data.remote.VideoTagsApi
 import com.videobrowsing.honeysuckle.core.data.remote.VideoViewApi
 import com.videobrowsing.honeysuckle.core.network.buvid.HsyBuvidSource
 import com.videobrowsing.honeysuckle.core.network.client.HsyBytesSource
@@ -128,6 +130,9 @@ object RemoteApiModule {
     fun provideVideoViewApi(jsonSource: HsyJsonSource): VideoViewApi = VideoViewApi(jsonSource)
 
     @Provides
+    fun provideVideoTagsApi(jsonSource: HsyJsonSource): VideoTagsApi = VideoTagsApi(jsonSource)
+
+    @Provides
     fun provideRelatedVideosApi(jsonSource: HsyJsonSource): RelatedVideosApi = RelatedVideosApi(jsonSource)
 
     @Provides
@@ -139,6 +144,10 @@ object RemoteApiModule {
 
     @Provides
     fun provideSearchSuggestApi(jsonSource: HsyJsonSource): SearchSuggestApi = SearchSuggestApi(jsonSource)
+
+    @Provides
+    fun provideSearchRecommendApi(jsonSource: HsyJsonSource): SearchRecommendApi =
+        SearchRecommendApi(jsonSource)
 
     @Provides
     fun provideQrLoginApi(withHeaders: HsyJsonWithHeadersSource): QrLoginApi = QrLoginApi(withHeaders)

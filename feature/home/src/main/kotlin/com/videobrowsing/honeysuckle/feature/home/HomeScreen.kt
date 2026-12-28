@@ -183,21 +183,18 @@ private fun FeedCard(item: FeedItem, featured: Boolean, onClick: (() -> Unit)?, 
         coverUrl = item.brief.coverUrl,
         durationLabel = formatClock(item.brief.durationSec.toLong()),
         upLine = item.brief.upName,
-        statLine = statLineOf(item),
+        viewLabel = item.viewCount.takeIf { it > 0 }?.let { formatCount(it) }.orEmpty(),
+        danmakuLabel = item.danmakuCount.takeIf { it > 0 }?.let { formatCount(it) }.orEmpty(),
+        timeLabel = item.publishEpochSec.takeIf { it > 0 }
+            ?.let { formatRelativeTime(it, HsyClock.nowEpochSec()) }
+            .orEmpty(),
+        reasonLabel = item.recommendReason.trim(),
         badgeLabel = item.brief.accessType.label,
         featured = featured,
         onClick = onClick,
         modifier = modifier,
     )
 }
-
-/** 一行读数:播放 · 弹幕 · 发布时刻(· 平台给的推荐角标)。缺哪项就不摆哪项,不拿 0 冒充"0 播放" */
-private fun statLineOf(item: FeedItem): String = listOfNotNull(
-    if (item.viewCount > 0) "${formatCount(item.viewCount)} 播放" else null,
-    if (item.danmakuCount > 0) "${formatCount(item.danmakuCount)} 弹幕" else null,
-    item.publishEpochSec.takeIf { it > 0 }?.let { formatRelativeTime(it, HsyClock.nowEpochSec()) },
-    item.recommendReason.takeIf { it.isNotBlank() }?.let { "「$it」" },
-).joinToString(" · ")
 
 @Composable
 private fun ListFooter(state: HomeUiState) {

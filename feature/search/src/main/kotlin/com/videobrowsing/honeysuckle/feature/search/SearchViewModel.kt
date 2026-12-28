@@ -6,6 +6,7 @@ import com.videobrowsing.honeysuckle.core.common.HsyResult
 import com.videobrowsing.honeysuckle.core.common.userMessage
 import com.videobrowsing.honeysuckle.core.data.search.SearchRepository
 import com.videobrowsing.honeysuckle.core.model.FeedItem
+import com.videobrowsing.honeysuckle.core.model.SearchDiscoveryItem
 import com.videobrowsing.honeysuckle.core.model.SearchHistoryEntry
 import com.videobrowsing.honeysuckle.core.model.UserSearchItem
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -47,6 +48,10 @@ data class SearchUiState(
     val suggesting: Boolean = false,
     val suggestionError: String? = null,
     val history: List<SearchHistoryEntry> = emptyList(),
+    /** 搜索发现(搜索推荐词),与"最近搜索"同屏摆在下方;一次性取回,不分页 */
+    val discoveries: List<SearchDiscoveryItem> = emptyList(),
+    val discoveriesLoading: Boolean = false,
+    val discoveryError: String? = null,
     val tab: SearchTab = SearchTab.VIDEO,
     val results: List<FeedItem> = emptyList(),
     /** 已经拿到的页号;它是"下一页要哪一页"的游标,屏上不直接显示 */
@@ -84,6 +89,7 @@ sealed interface SearchAction {
     data object LoadMore : SearchAction
     data class RemoveHistory(val keyword: String) : SearchAction
     data object ClearHistory : SearchAction
+    data object RetryDiscoveries : SearchAction
     data object Retry : SearchAction
 }
 
@@ -110,6 +116,7 @@ class SearchViewModel @Inject constructor(private val repository: SearchReposito
                 mutableState.update { it.copy(history = entries) }
             }
         }
+        loadDiscoveries()
     }
 
     fun onAction(action: SearchAction) {
@@ -120,7 +127,25 @@ class SearchViewModel @Inject constructor(private val repository: SearchReposito
             SearchAction.LoadMore -> loadMore()
             is SearchAction.RemoveHistory -> viewModelScope.launch { repository.remove(action.keyword) }
             SearchAction.ClearHistory -> viewModelScope.launch { repository.clearHistory() }
+            SearchAction.RetryDiscoveries -> loadDiscoveries()
             SearchAction.Retry -> retry()
+        }
+    }
+
+    /** 搜索发现失败不挡搜索:错误留在该区块里给"重试",历史与输入照常可用 */
+    private fun loadDiscoveries() {
+        if (mutableState.value.discoveriesLoading) return
+        mutableState.update { it.copy(discoveriesLoading = true, discoveryError = null) }
+        viewModelScope.launch {
+            when (val result = repository.discoveries()) {
+                is HsyResult.Success -> mutableState.update {
+                    it.copy(discoveries = result.value, discoveriesLoading = false, discoveryError = null)
+                }
+
+                is HsyResult.Failure -> mutableState.update {
+                    it.copy(discoveriesLoading = false, discoveryError = result.error.userMessage())
+                }
+            }
         }
     }
 

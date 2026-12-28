@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,8 +32,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.videobrowsing.honeysuckle.core.common.HsyClock
 import com.videobrowsing.honeysuckle.core.common.formatClock
 import com.videobrowsing.honeysuckle.core.common.formatCount
+import com.videobrowsing.honeysuckle.core.common.formatRelativeTime
 import com.videobrowsing.honeysuckle.core.designsystem.component.HsySectionCard
 import com.videobrowsing.honeysuckle.core.designsystem.icon.HsyIcons
 import com.videobrowsing.honeysuckle.core.designsystem.theme.Hsy
@@ -71,30 +76,31 @@ internal fun PlaybackNotes(state: VideoDetailUiState, continuing: Boolean) {
     )
 }
 
+/**
+ * 标题、统计/发布时间、简介这三段信息。
+ *
+ * 标题不截断:一支稿的名字是观众决定点不点进来的第一份信息,这里不抢着替它省行。
+ * 统计与发布时间原来拆成两行同样灰度的字,层级扁平又散;现在各配一枚小图标收进一行,
+ * 空间不够 [FlowRow] 自动换行,不硬挤也不越出宽屏左栏。分区名不再展示。
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VideoMeta(state: VideoDetailUiState, detail: VideoDetail, intents: DetailIntents) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = detail.brief.title,
             style = Hsy.typography.titleLarge,
             color = Hsy.colors.onSurface,
         )
-        Text(
-            text = statsLineOf(detail.stat),
-            style = Hsy.typography.bodySmall,
-            color = Hsy.colors.onSurfaceVariant,
-        )
-        Text(
-            text = metaLineOf(detail),
-            style = Hsy.typography.bodySmall,
-            color = Hsy.colors.onSurfaceVariant,
-        )
+        MetaInfoFlow(detail)
         VideoAccessNotice(state, intents)
         // 简介紧跟在发布日期后面:它是这条稿自己的话,与标题同属一段,不该到页面末尾才出现
-        Description(detail.description)
+        Description(detail.description, Modifier.padding(top = 4.dp))
+        // 标签没有简介重要,排在简介容器下方;处于加载中或取不到时整块不占高度
+        if (state.tags.isNotEmpty()) VideoTags(state.tags)
         MetaActionRow(state, detail, intents)
         OfflineBar(state, intents)
         state.interactionMessage?.let { message ->
@@ -107,6 +113,94 @@ internal fun VideoMeta(state: VideoDetailUiState, detail: VideoDetail, intents: 
         }
         if (state.coinDialogVisible) CoinDialog(state = state, intents = intents)
         if (state.favoritePickerVisible) FavoriteFolderDialog(state = state, intents = intents)
+    }
+}
+
+/**
+ * 统计、发布时间与分区的一行信息。
+ *
+ * 每项都是"小图标 + 一句话",同一档辅助色:读数之间用间距分隔而不是圆点串成一句长文,
+ * 窄屏或大字号下 [FlowRow] 自己折行。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MetaInfoFlow(detail: VideoDetail) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        MetaStatItem(icon = HsyIcons.play, label = "${formatCount(detail.stat.view)} 播放")
+        MetaStatItem(icon = HsyIcons.danmakuOn, label = "${formatCount(detail.stat.danmaku)} 弹幕")
+        detail.publishEpochSec.takeIf { it > 0 }?.let { epoch ->
+            MetaStatItem(
+                icon = HsyIcons.clock,
+                label = "${formatRelativeTime(epoch, HsyClock.nowEpochSec())}发布",
+            )
+        }
+    }
+}
+
+/** 信息行里的一项:14dp 小图标与辅助色文字垂直居中,不单独断行 */
+@Composable
+private fun MetaStatItem(icon: ImageVector, label: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Hsy.colors.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = label,
+            style = Hsy.typography.bodySmall,
+            color = Hsy.colors.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
+ * 视频标签:浅底色圆角小胶囊,跟在简介下方。
+ *
+ * 用 [FlowRow] 自动折行,标签多也不撑破宽屏左栏;只是展示,不做点击搜索入口。
+ * 标签文字一律完整显示:不限制单个标签宽度、不省略;整块在标签超过 [TAG_COLLAPSED_COUNT] 个时
+ * 默认收起只摆前几个,点"展开"看全部,点"收起"收回,避免标签多时把下面的互动区推太远。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VideoTags(tags: List<String>) {
+    var expanded by remember(tags) { mutableStateOf(false) }
+    val collapsible = tags.size > TAG_COLLAPSED_COUNT
+    val shown = if (expanded || !collapsible) tags else tags.take(TAG_COLLAPSED_COUNT)
+    Column {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            shown.forEach { tag ->
+                Text(
+                    text = tag,
+                    style = Hsy.typography.bodySmall,
+                    color = Hsy.colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Hsy.colors.surfaceVariant)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+        if (collapsible) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(if (expanded) "收起" else "展开")
+            }
+        }
     }
 }
 
@@ -320,23 +414,49 @@ private fun UpAvatar(detail: VideoDetail) {
     }
 }
 
-/** 简介那一块,摆在 [VideoMeta] 里;边距由那一段给,这里只管字与展开 */
+/**
+ * 简介那一块,摆在 [VideoMeta] 里。
+ *
+ * 不再单独写"视频简介"小标题 —— 上面页签已经写着"简介",这里再写一遍只是多占一行。
+ * 改为浅底圆角容器,和上方标题/统计拉开层次;默认收起三行,正文为空时整块不占高度。
+ *
+ * 是否露出"展开"由真实排版溢出决定,不再按字符数猜:短简介即使超过旧阈值,没被截断就不出现按钮;
+ * 长简介哪怕字少但字号放大后超出三行,也能展开看全。收起态每次排版都重新量,展开后不再量,
+ * 免得展开态本身没有溢出又把按钮收回去。
+ */
 @Composable
-private fun Description(description: String) {
+private fun Description(description: String, modifier: Modifier = Modifier) {
     if (description.isBlank()) return
     var expanded by remember(description) { mutableStateOf(false) }
-    Column {
-        Text(text = "视频简介", style = Hsy.typography.titleSmall, color = Hsy.colors.onSurface)
-        Text(
-            text = description,
-            style = Hsy.typography.bodyMedium,
-            color = Hsy.colors.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else DESCRIPTION_COLLAPSED_LINES,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        if (description.length > DESCRIPTION_PREVIEW_CHARS) {
-            TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开") }
+    var hasOverflow by remember(description) { mutableStateOf(false) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Hsy.colors.surfaceVariant)
+            .padding(12.dp),
+    ) {
+        // 简介允许自由选中复制:Compose 的文字默认不可选,必须套一层 SelectionContainer;
+        // 只包正文,不把下面的"展开/收起"按钮卷进选择区
+        SelectionContainer {
+            Text(
+                text = description,
+                style = Hsy.typography.bodyMedium,
+                color = Hsy.colors.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else DESCRIPTION_COLLAPSED_LINES,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!expanded) hasOverflow = result.hasVisualOverflow
+                },
+            )
+        }
+        if (hasOverflow || expanded) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(if (expanded) "收起" else "展开")
+            }
         }
     }
 }

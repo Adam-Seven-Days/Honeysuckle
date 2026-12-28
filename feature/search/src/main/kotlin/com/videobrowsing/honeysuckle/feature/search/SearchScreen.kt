@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -46,9 +48,10 @@ import com.videobrowsing.honeysuckle.core.designsystem.theme.Hsy
 import com.videobrowsing.honeysuckle.core.designsystem.ui.AlertDialog
 import com.videobrowsing.honeysuckle.core.designsystem.ui.AssistChip
 import com.videobrowsing.honeysuckle.core.designsystem.ui.CircularProgressIndicator
-import com.videobrowsing.honeysuckle.core.designsystem.ui.FilterChip
 import com.videobrowsing.honeysuckle.core.designsystem.ui.Icon
 import com.videobrowsing.honeysuckle.core.designsystem.ui.OutlinedTextField
+import com.videobrowsing.honeysuckle.core.designsystem.ui.SegmentedTab
+import com.videobrowsing.honeysuckle.core.designsystem.ui.SegmentedTabs
 import com.videobrowsing.honeysuckle.core.designsystem.ui.Text
 import com.videobrowsing.honeysuckle.core.designsystem.ui.TextButton
 import com.videobrowsing.honeysuckle.core.model.FeedItem
@@ -86,22 +89,28 @@ fun SearchScreen(
             onQueryChange = { viewModel.onAction(SearchAction.QueryChanged(it)) },
             onSearch = { viewModel.onAction(SearchAction.Submit(state.query)) },
         )
-        TabRow(tab = state.tab, onSelect = { viewModel.onAction(SearchAction.SelectTab(it)) })
-
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
-                state.showingResults -> when (state.tab) {
-                    SearchTab.VIDEO -> Results(
-                        state = state,
-                        onOpenVideo = onOpenVideo,
-                        onAction = viewModel::onAction,
+                state.showingResults -> Column(modifier = Modifier.fillMaxSize()) {
+                    ResultTabRow(
+                        tab = state.tab,
+                        onSelect = { viewModel.onAction(SearchAction.SelectTab(it)) },
                     )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (state.tab) {
+                            SearchTab.VIDEO -> Results(
+                                state = state,
+                                onOpenVideo = onOpenVideo,
+                                onAction = viewModel::onAction,
+                            )
 
-                    SearchTab.USER -> UserResults(
-                        state = state,
-                        onOpenSpace = onOpenSpace,
-                        onAction = viewModel::onAction,
-                    )
+                            SearchTab.USER -> UserResults(
+                                state = state,
+                                onOpenSpace = onOpenSpace,
+                                onAction = viewModel::onAction,
+                            )
+                        }
+                    }
                 }
 
                 state.showingHistory -> History(
@@ -156,23 +165,28 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onSearch: 
     }
 }
 
+/** 结果页的"视频/用户"两路:与首页档位条同一套融合页签;只在结果页出现,历史与联想页不摆 */
 @Composable
-private fun TabRow(tab: SearchTab, onSelect: (SearchTab) -> Unit) {
+private fun ResultTabRow(tab: SearchTab, onSelect: (SearchTab) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        FilterChip(
-            selected = tab == SearchTab.VIDEO,
-            onClick = { onSelect(SearchTab.VIDEO) },
-            label = { Text("视频") },
-        )
-        FilterChip(
-            selected = tab == SearchTab.USER,
-            onClick = { onSelect(SearchTab.USER) },
-            label = { Text("用户") },
-        )
+        SegmentedTabs(modifier = Modifier.fillMaxWidth()) {
+            SearchTab.entries.forEach { item ->
+                SegmentedTab(
+                    selected = tab == item,
+                    onClick = { onSelect(item) },
+                    modifier = Modifier.weight(1f),
+                    label = { Text(labelOf(item), style = Hsy.typography.labelLarge) },
+                )
+            }
+        }
     }
+}
+
+private fun labelOf(tab: SearchTab): String = when (tab) {
+    SearchTab.VIDEO -> "视频"
+    SearchTab.USER -> "用户"
 }
 
 @Composable
@@ -269,7 +283,12 @@ private fun ResultFooter(state: SearchUiState, onAction: (SearchAction) -> Unit)
 @Composable
 private fun History(state: SearchUiState, onAction: (SearchAction) -> Unit, onAskClear: () -> Unit) {
     var managingHistory by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -308,6 +327,7 @@ private fun History(state: SearchUiState, onAction: (SearchAction) -> Unit, onAs
                 }
             }
         }
+        SearchDiscoverySection(state = state, onAction = onAction)
     }
 }
 
